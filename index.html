@@ -1,0 +1,2821 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PME Suite</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<meta name="theme-color" content="#C97A2B" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   PME SUITE — Design tokens
+   Palette « atelier » : graphite + ocre, pensée pour un outil de gestion
+   utilisé sur le terrain (savonnerie, ferronnerie, quincaillerie...)
+   ===================================================================== */
+
+:root {
+  --graphite: #1F2421;
+  --graphite-2: #2A312D;
+  --ocre: #C97A2B;
+  --ocre-clair: #E3A15C;
+  --fond: #F6F4EF;
+  --panneau: #FFFFFF;
+  --encre: #1F2421;
+  --muet: #6E7268;
+  --trait: #E1DDD3;
+  --vert-atelier: #4F7942;
+  --rouge-alerte: #B5442E;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--encre);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+h1, h2, h3, .display {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.chiffre, .mono {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Fond « plan technique » pour l'écran de connexion --- */
+.fond-plan {
+  background-color: var(--graphite);
+  background-image:
+    linear-gradient(rgba(227, 161, 92, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(227, 161, 92, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* --- Plaque signalétique (signature visuelle : nameplate d'atelier) --- */
+.plaque {
+  border: 1px solid var(--trait);
+  border-left: 4px solid var(--ocre);
+  background: var(--panneau);
+}
+
+/* --- Navigation latérale --- */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  color: #C9CFC7;
+  border-left: 3px solid transparent;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-item:hover {
+  background: rgba(227, 161, 92, 0.08);
+  color: #fff;
+}
+
+.nav-item.actif {
+  border-left-color: var(--ocre);
+  background: rgba(227, 161, 92, 0.12);
+  color: #fff;
+}
+
+/* --- Étiquette de statut de stock --- */
+.badge-stock-ok { color: var(--vert-atelier); background: rgba(79,121,66,0.1); }
+.badge-stock-bas { color: var(--rouge-alerte); background: rgba(181,68,46,0.1); }
+
+/* --- Focus clavier visible (accessibilité) --- */
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--ocre);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+/* --- Modales --- */
+.hidden { display: none; }
+#modalArticle:not(.hidden), #modalMouvement:not(.hidden), #modalDetailOF:not(.hidden), #modalCloturerLot:not(.hidden), #modalConfirmationVente:not(.hidden), #modalRecu:not(.hidden), #modalClient:not(.hidden), #modalFicheClient:not(.hidden), #modalUtilisateur:not(.hidden), #modalModifierUtilisateur:not(.hidden), #modalNotifications:not(.hidden), #modalAbonnement:not(.hidden) { display: flex; }
+
+/* --- Sélecteur de type de mouvement (entrée/sortie) --- */
+.btn-type-mouvement.actif-entree {
+  background: rgba(79, 121, 66, 0.1);
+  border-color: var(--vert-atelier) !important;
+  color: var(--vert-atelier) !important;
+}
+.btn-type-mouvement.actif-sortie {
+  background: rgba(181, 68, 46, 0.1);
+  border-color: var(--rouge-alerte) !important;
+  color: var(--rouge-alerte) !important;
+}
+
+/* --- Lecture seule (rôle vendeur) : masque la colonne actions --- */
+body.lecture-seule .actions-col,
+body.lecture-seule .col-actions { display: none; }
+
+/* --- Caisse : carte produit et sélecteur de mode de paiement --- */
+.carte-produit {
+  border: 1px solid var(--trait);
+  background: var(--panneau);
+  transition: border-color 0.15s ease;
+}
+.carte-produit:hover { border-color: var(--ocre); }
+.carte-produit:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn-mode-paiement.actif {
+  background: rgba(201, 122, 43, 0.1);
+  border-color: var(--ocre) !important;
+  color: var(--ocre) !important;
+}
+
+/* --- Tableau de bord : mini graphique en barres (sans librairie) --- */
+.barre-graphique {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 6px;
+}
+.barre-graphique .tige {
+  width: 100%;
+  max-width: 32px;
+  background: var(--ocre-clair);
+  border-radius: 2px 2px 0 0;
+  min-height: 2px;
+}
+/* --- Ajustements spécifiques à la version fichier unique --- */
+.ecran { min-height: 100vh; }
+.nav-item { cursor: pointer; }
+</style>
+</head>
+<body>
+
+<!-- ===================== ÉCRAN DE CONNEXION ===================== -->
+<div id="ecranConnexion" class="ecran fond-plan flex items-center justify-center px-4">
+  <main class="w-full max-w-sm">
+    <div class="text-center mb-8">
+      <div class="inline-flex items-center gap-2 text-[#E3A15C] mb-2">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+        </svg>
+      </div>
+      <h1 class="display text-2xl font-semibold text-white">PME Suite</h1>
+      <p class="text-sm text-[#9CA396] mt-1">Stocks · Production · Ventes · Clients</p>
+    </div>
+
+    <div class="plaque rounded-sm p-6 shadow-xl">
+      <h2 class="display text-base font-semibold mb-4">Connexion</h2>
+      <form id="formConnexion" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Adresse e-mail</label>
+          <input type="email" id="email" required autocomplete="username"
+            class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm focus:border-[var(--ocre)] outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Mot de passe</label>
+          <div class="relative">
+            <input type="password" id="motDePasse" required autocomplete="current-password"
+              class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 pr-10 text-sm focus:border-[var(--ocre)] outline-none" />
+            <button type="button" id="btnBasculerMotDePasse" aria-label="Afficher/masquer le mot de passe"
+              class="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muet)] hover:text-[var(--encre)]">
+              <svg id="iconeOeil" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <p id="messageErreurConnexion" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+        <button type="submit" id="btnConnexion"
+          class="w-full bg-[var(--graphite)] hover:bg-[var(--graphite-2)] text-white text-sm font-medium rounded-sm py-2.5 transition-colors">
+          Se connecter
+        </button>
+      </form>
+    </div>
+    <p class="text-center text-xs text-[#9CA396] mt-6">Un compte est créé par l'administrateur de votre entreprise.</p>
+    <p class="text-center text-[10px] text-[#5b6156] mt-2">Version 13 — correctif accès Super-Admin depuis un blocage</p>
+  </main>
+</div>
+
+<!-- ===================== ÉCRAN DE BLOCAGE (abonnement suspendu/impayé) ===================== -->
+<div id="ecranBloque" class="ecran fond-plan hidden flex items-center justify-center px-4">
+  <main class="w-full max-w-sm text-center">
+    <div class="plaque rounded-sm p-8 shadow-xl">
+      <div class="text-[var(--rouge-alerte)] mb-4">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="mx-auto">
+          <circle cx="12" cy="12" r="10"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r="0.5" fill="currentColor"/>
+        </svg>
+      </div>
+      <h1 class="display text-lg font-semibold mb-2">Accès suspendu</h1>
+      <p id="messageBlocage" class="text-sm text-[var(--muet)] mb-6"></p>
+      <button id="btnDeconnexionBloque" class="text-sm text-[var(--ocre)] hover:underline">Se déconnecter</button>
+    </div>
+  </main>
+</div>
+
+<!-- ===================== SUPER-ADMIN (page séparée, hors application métier) ===================== -->
+<div id="ecranSuperAdmin" class="ecran hidden bg-[var(--fond)] p-4 sm:p-8">
+  <div class="max-w-4xl mx-auto">
+    <header class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="display text-xl font-semibold">Super-Admin</h1>
+        <p class="text-sm text-[var(--muet)]">Sociétés utilisatrices &amp; abonnements</p>
+      </div>
+      <button id="btnDeconnexionSuperAdmin" class="text-sm text-[var(--ocre)] hover:underline">Se déconnecter</button>
+    </header>
+
+    <div class="flex flex-wrap gap-3 mb-4">
+      <input id="saRecherche" type="text" placeholder="Rechercher (nom, téléphone)..." class="flex-1 min-w-[200px] border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      <select id="saFiltreStatut" class="border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none">
+        <option value="">Tous les statuts</option>
+        <option value="actif">Actif</option>
+        <option value="suspendu">Suspendu</option>
+        <option value="impaye">Impayé</option>
+      </select>
+    </div>
+
+    <div class="plaque rounded-sm overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-[var(--fond)] border-b border-[var(--trait)] text-left text-xs uppercase tracking-wide text-[var(--muet)]">
+          <tr><th class="px-4 py-3">Société</th><th class="px-4 py-3">Contact</th><th class="px-4 py-3">Utilisateurs</th><th class="px-4 py-3">Statut</th><th class="px-4 py-3">Expiration</th><th class="px-4 py-3"></th></tr>
+        </thead>
+        <tbody id="saCorpsTableau" class="divide-y divide-[var(--trait)]"></tbody>
+      </table>
+      <p id="saMessageVide" class="text-sm text-[var(--muet)] text-center py-10 hidden">Aucune société trouvée.</p>
+    </div>
+
+    <div class="flex items-center justify-between mt-4 text-sm">
+      <button id="saPagePrecedente" class="px-3 py-1.5 rounded-sm border border-[var(--trait)] disabled:opacity-40">← Précédent</button>
+      <span id="saInfoPage" class="text-[var(--muet)]"></span>
+      <button id="saPageSuivante" class="px-3 py-1.5 rounded-sm border border-[var(--trait)] disabled:opacity-40">Suivant →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODIFIER L'ABONNEMENT (Super-Admin) ===================== -->
+<div id="modalAbonnement" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-sm shadow-xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 class="display text-base font-semibold">Gérer l'abonnement</h2>
+      <button id="btnFermerAbonnement" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <form id="formAbonnement" class="px-5 py-4 space-y-4">
+      <input type="hidden" id="abonnementEntrepriseId" />
+      <p id="abonnementNomEntreprise" class="text-sm font-medium"></p>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Statut</label>
+        <select id="abonnementStatut" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none">
+          <option value="actif">Actif</option>
+          <option value="suspendu">Suspendu</option>
+          <option value="impaye">Impayé</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Date d'expiration</label>
+        <input id="abonnementExpiration" type="date" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <p id="erreurAbonnement" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btnAnnulerAbonnement" class="text-sm px-4 py-2 rounded-sm border border-[var(--trait)]">Annuler</button>
+        <button type="submit" class="text-sm px-4 py-2 rounded-sm bg-[var(--graphite)] text-white">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== APPLICATION (après connexion) ===================== -->
+<div id="ecranApp" class="ecran hidden">
+  <!-- Barre du haut, visible uniquement sur petit écran (téléphone) -->
+  <div class="sm:hidden flex items-center gap-3 px-4 py-3 bg-[var(--graphite)] text-white sticky top-0 z-20">
+    <button id="btnMenuMobile" aria-label="Ouvrir le menu" class="p-1">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <span class="display font-semibold text-sm flex-1">PME Suite</span>
+    <button id="btnClocheMobile" class="relative p-1" aria-label="Notifications">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      <span id="badgeClocheMobile" class="hidden absolute -top-0.5 -right-0.5 bg-[var(--rouge-alerte)] text-white text-[10px] leading-none rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">0</span>
+    </button>
+  </div>
+
+  <div class="flex min-h-screen relative">
+    <!-- Voile sombre derrière le menu quand il est ouvert (mobile uniquement) -->
+    <div id="voileMenu" class="fixed inset-0 bg-black/40 z-30 hidden sm:hidden"></div>
+
+    <aside id="barreLaterale" class="fixed sm:static inset-y-0 left-0 z-40 w-64 sm:w-60 shrink-0 bg-[var(--graphite)] text-white flex flex-col -translate-x-full sm:translate-x-0 transition-transform duration-200">
+      <div class="px-5 py-5 border-b border-white/10 flex items-start justify-between">
+        <div>
+          <p class="display font-semibold text-sm" id="nomEntreprise">—</p>
+          <p class="text-xs text-[#9CA396]" id="secteurEntreprise"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnClocheDesktop" class="hidden sm:inline-flex relative p-1 text-[#C9CFC7] hover:text-white" aria-label="Notifications">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span id="badgeClocheDesktop" class="hidden absolute -top-0.5 -right-0.5 bg-[var(--rouge-alerte)] text-white text-[10px] leading-none rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">0</span>
+          </button>
+          <button id="btnFermerMenuMobile" class="sm:hidden text-[#C9CFC7] hover:text-white" aria-label="Fermer le menu">✕</button>
+        </div>
+      </div>
+      <nav class="flex-1 py-3" id="menuNavigation"></nav>
+      <div class="px-5 py-4 border-t border-white/10">
+        <p class="text-xs text-[#9CA396]" id="nomUtilisateur">—</p>
+        <p class="text-xs text-[var(--ocre-clair)] mb-3" id="roleUtilisateur">—</p>
+        <button id="btnDeconnexion" class="text-xs text-[#C9CFC7] hover:text-white underline">Se déconnecter</button>
+      </div>
+    </aside>
+    <main id="zoneContenu" class="flex-1 min-w-0 p-4 sm:p-8 overflow-x-auto"></main>
+  </div>
+</div>
+
+<!-- ===================== MODALE ARTICLE (Stocks) ===================== -->
+<div id="modalArticle" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-lg shadow-xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 id="titreModalArticle" class="display text-base font-semibold">Nouvel article</h2>
+      <button id="btnFermerArticle" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <form id="formArticle" class="px-5 py-4 space-y-4 max-h-[75vh] overflow-y-auto">
+      <input type="hidden" id="articleId" />
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Nom de l'article *</label>
+        <input id="articleNom" type="text" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm focus:border-[var(--ocre)] outline-none" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Référence</label>
+          <input id="articleReference" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm focus:border-[var(--ocre)] outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Type d'article *</label>
+          <select id="articleType" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none">
+            <option value="produit_fini">Produit fini</option>
+            <option value="matiere_premiere">Matière première</option>
+            <option value="les_deux">Les deux</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Catégorie</label>
+          <select id="articleCategorie" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Unité de mesure</label>
+          <select id="articleUnite" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none"></select>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Prix d'achat (FCFA)</label>
+          <input id="articlePrixAchat" type="number" min="0" step="0.01" value="0" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Prix de vente (FCFA)</label>
+          <input id="articlePrixVente" type="number" min="0" step="0.01" value="0" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Seuil d'alerte</label>
+          <input id="articleSeuilAlerte" type="number" min="0" step="0.001" value="0" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+        </div>
+      </div>
+      <div id="ligneStockInitial">
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Stock initial</label>
+        <input id="articleStockInitial" type="number" min="0" step="0.001" value="0" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        <input id="articleActif" type="checkbox" checked class="rounded-sm" /> Article actif
+      </label>
+
+      <div id="blocHistoriqueArticle" class="hidden border-t border-[var(--trait)] pt-3">
+        <p class="text-xs font-medium text-[var(--muet)] uppercase tracking-wide mb-2">Historique des mouvements (15 derniers)</p>
+        <div id="listeHistoriqueArticle" class="space-y-1 text-sm max-h-40 overflow-y-auto"></div>
+      </div>
+
+      <p id="erreurArticle" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+      <div class="flex justify-between items-center gap-2 pt-2">
+        <button type="button" id="btnSupprimerArticle" class="hidden text-sm px-4 py-2 rounded-sm border border-[var(--rouge-alerte)] text-[var(--rouge-alerte)]">Supprimer</button>
+        <div class="flex justify-end gap-2 flex-1">
+          <button type="button" id="btnAnnulerArticle" class="text-sm px-4 py-2 rounded-sm border border-[var(--trait)]">Annuler</button>
+          <button type="submit" id="btnEnregistrerArticle" class="text-sm px-4 py-2 rounded-sm bg-[var(--graphite)] text-white">Enregistrer</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODALE MOUVEMENT DE STOCK ===================== -->
+<div id="modalMouvement" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-md shadow-xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 class="display text-base font-semibold">Mouvement de stock</h2>
+      <button id="btnFermerMouvement" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <form id="formMouvement" class="px-5 py-4 space-y-4">
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" data-type="entree" class="btn-type-mouvement border rounded-sm py-2 text-sm font-medium border-[var(--vert-atelier)] text-[var(--vert-atelier)]">↓ Entrée fournisseur</button>
+        <button type="button" data-type="sortie" class="btn-type-mouvement border rounded-sm py-2 text-sm font-medium border-[var(--trait)] text-[var(--muet)]">↑ Sortie vers atelier</button>
+      </div>
+      <input type="hidden" id="mouvementType" value="entree" />
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Article *</label>
+        <select id="mouvementArticle" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none"></select>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Quantité *</label>
+          <input id="mouvementQuantite" type="number" min="0.001" step="0.001" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Motif</label>
+          <select id="mouvementMotif" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none">
+            <option value="achat">Achat fournisseur (réception)</option>
+            <option value="vers_atelier">Remise à l'atelier (production)</option>
+            <option value="ajustement">Ajustement d'inventaire</option>
+            <option value="perte">Perte / casse</option>
+            <option value="retour">Retour client</option>
+            <option value="autre">Autre</option>
+          </select>
+        </div>
+      </div>
+      <div id="ligneFournisseur">
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Fournisseur</label>
+        <input id="mouvementFournisseur" type="text" placeholder="Ex: Établissements Fotso" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Numéro de lot</label>
+        <input id="mouvementNumeroLot" type="text" placeholder="Ex: LOT-2026-014" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+        <p class="text-xs text-[var(--muet)] mt-1">Optionnel — reprends le même numéro à la sortie pour garder la traçabilité du lot.</p>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Référence / note</label>
+        <input id="mouvementReference" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <p id="erreurMouvement" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btnAnnulerMouvement" class="text-sm px-4 py-2 rounded-sm border border-[var(--trait)]">Annuler</button>
+        <button type="submit" class="text-sm px-4 py-2 rounded-sm bg-[var(--graphite)] text-white">Enregistrer le mouvement</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODALE DÉTAIL ORDRE DE FABRICATION ===================== -->
+<div id="modalDetailOF" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-md shadow-xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 class="display text-base font-semibold">Détail de l'ordre de fabrication</h2>
+      <button id="btnFermerDetailOF" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <div class="px-5 py-4">
+      <div id="entetesDetailOF" class="text-sm mb-4 space-y-1"></div>
+      <p class="text-xs font-medium text-[var(--muet)] uppercase tracking-wide mb-2">Matières consommées</p>
+      <ul id="listeMatieresDetailOF" class="text-sm space-y-1"></ul>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== CLÔTURE D'UN LOT DE PRODUCTION ===================== -->
+<div id="modalCloturerLot" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-md shadow-xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 class="display text-base font-semibold">Clôturer le lot</h2>
+      <button id="btnFermerCloturerLot" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <form id="formCloturerLot" class="px-5 py-4 space-y-4">
+      <input type="hidden" id="cloturerOrdreId" />
+      <p id="cloturerInfosLot" class="text-sm text-[var(--muet)]"></p>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Produits finis bons *</label>
+          <input id="cloturerQuantiteBonne" type="number" min="0" step="0.001" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Rebuts / pertes</label>
+          <input id="cloturerQuantiteRebuts" type="number" min="0" step="0.001" value="0" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Observations / Incidents</label>
+        <textarea id="cloturerObservations" rows="3" placeholder="Ex: panne 20 min, dosage ajusté en cours de route..." class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]"></textarea>
+      </div>
+      <p id="erreurCloturerLot" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btnAnnulerCloturerLot" class="text-sm px-4 py-2 rounded-sm border border-[var(--trait)]">Annuler</button>
+        <button type="submit" class="text-sm px-4 py-2 rounded-sm bg-[var(--graphite)] text-white">Clôturer le lot</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== CONFIRMATION DE VENTE ===================== -->
+<div id="modalConfirmationVente" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-sm shadow-xl p-6 text-center">
+    <div class="text-[var(--vert-atelier)] mb-3">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="mx-auto">
+        <circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.5 2.5L16 9"/>
+      </svg>
+    </div>
+    <h2 class="display text-base font-semibold mb-1">Vente enregistrée</h2>
+    <p id="recapVente" class="text-sm text-[var(--muet)] mb-5"></p>
+    <div class="space-y-2">
+      <button id="btnVoirRecu" class="w-full border border-[var(--graphite)] text-[var(--graphite)] text-sm font-medium rounded-sm py-2.5">Voir le reçu</button>
+      <button id="btnNouvelleVente" class="w-full bg-[var(--graphite)] text-white text-sm font-medium rounded-sm py-2.5">Nouvelle vente</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== REÇU DE VENTE (en-tête dynamique de l'entreprise) ===================== -->
+<div id="modalRecu" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-sm shadow-xl max-h-[90vh] flex flex-col">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 class="display text-base font-semibold">Reçu</h2>
+      <button id="btnFermerRecu" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <div id="contenuRecu" class="px-5 py-4 overflow-y-auto text-sm"></div>
+    <div class="px-5 py-4 border-t border-[var(--trait)]">
+      <a id="btnPartagerWhatsapp" href="#" target="_blank" class="hidden w-full text-center block bg-[#25D366] text-white text-sm font-medium rounded-sm py-2.5">Envoyer par WhatsApp</a>
+      <p id="pasDeTelephoneClient" class="hidden text-xs text-[var(--muet)] text-center">Aucun numéro enregistré pour ce client — impossible d'envoyer par WhatsApp.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODALE CLIENT (CRM) ===================== -->
+<div id="modalClient" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-md shadow-xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 id="titreModalClient" class="display text-base font-semibold">Nouveau client</h2>
+      <button id="btnFermerClient" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <form id="formClient" class="px-5 py-4 space-y-4">
+      <input type="hidden" id="clientId" />
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Nom du client *</label>
+        <input id="clientNom" type="text" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Téléphone</label>
+          <input id="clientTelephone" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Quartier / Adresse</label>
+          <input id="clientQuartier" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Type de client</label>
+          <input id="clientType" type="text" list="suggestionsTypeClient" placeholder="Ex: Détaillant" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+          <datalist id="suggestionsTypeClient">
+            <option value="Particulier"></option><option value="Détaillant"></option>
+            <option value="Grossiste"></option><option value="Chantier"></option>
+          </datalist>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Plafond de crédit (FCFA)</label>
+          <input id="clientPlafond" type="number" min="0" step="1" value="0" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">E-mail (optionnel)</label>
+        <input id="clientEmail" type="email" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <p id="erreurClient" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btnAnnulerClient" class="text-sm px-4 py-2 rounded-sm border border-[var(--trait)]">Annuler</button>
+        <button type="submit" id="btnEnregistrerClient" class="text-sm px-4 py-2 rounded-sm bg-[var(--graphite)] text-white">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== FICHE CLIENT (CRM) ===================== -->
+<div id="modalFicheClient" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-2xl max-h-[90vh] shadow-xl flex flex-col">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <div>
+        <h2 id="titreFicheClient" class="display text-base font-semibold">Fiche client</h2>
+        <p id="sousTitreFicheClient" class="text-xs text-[var(--muet)]"></p>
+      </div>
+      <button id="btnFermerFiche" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <div class="px-5 py-4 overflow-y-auto space-y-6">
+      <div class="plaque rounded-sm p-4 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p class="text-xs text-[var(--muet)]">Solde de créance actuel</p>
+          <p id="soldeFicheClient" class="chiffre text-2xl font-semibold">0 F</p>
+        </div>
+        <button id="btnOuvrirVersement" class="bg-[var(--graphite)] hover:bg-[var(--graphite-2)] text-white text-sm font-medium rounded-sm px-4 py-2">Enregistrer un versement</button>
+      </div>
+      <form id="formVersement" class="hidden plaque rounded-sm p-4 space-y-3">
+        <input type="hidden" id="versementClientId" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-[var(--muet)] mb-1">Montant versé (FCFA) *</label>
+            <input id="versementMontant" type="number" min="1" step="1" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[var(--muet)] mb-1">Mode de paiement</label>
+            <select id="versementMode" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none">
+              <option value="espece">Espèces</option><option value="mobile_money">Mobile Money</option>
+            </select>
+          </div>
+        </div>
+        <p id="erreurVersement" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+        <div class="flex justify-end gap-2">
+          <button type="button" id="btnAnnulerVersement" class="text-sm px-4 py-2 rounded-sm border border-[var(--trait)]">Annuler</button>
+          <button type="submit" class="text-sm px-4 py-2 rounded-sm bg-[var(--graphite)] text-white">Confirmer le versement</button>
+        </div>
+      </form>
+      <div>
+        <h3 class="text-sm font-semibold mb-2">Historique des achats</h3>
+        <div id="listeAchatsClient" class="space-y-1 text-sm"></div>
+      </div>
+      <div>
+        <h3 class="text-sm font-semibold mb-2">Historique des versements</h3>
+        <div id="listeVersementsClient" class="space-y-1 text-sm"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODIFIER UN EMPLOYÉ (Utilisateurs) ===================== -->
+<div id="modalModifierUtilisateur" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-md shadow-xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 class="display text-base font-semibold">Modifier l'employé</h2>
+      <button id="btnFermerModifUtilisateur" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <form id="formModifierUtilisateur" class="px-5 py-4 space-y-4">
+      <input type="hidden" id="modifUtilisateurId" />
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Nom complet</label>
+        <input id="modifUtilisateurNom" type="text" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Téléphone</label>
+        <input id="modifUtilisateurTelephone" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Rôle</label>
+        <select id="modifUtilisateurRole" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none">
+          <option value="vendeur">Vendeur</option>
+          <option value="magasinier">Magasinier</option>
+          <option value="chef_production">Chef de production</option>
+          <option value="admin">Administrateur</option>
+        </select>
+      </div>
+      <p id="erreurModifUtilisateur" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btnAnnulerModifUtilisateur" class="text-sm px-4 py-2 rounded-sm border border-[var(--trait)]">Annuler</button>
+        <button type="submit" class="text-sm px-4 py-2 rounded-sm bg-[var(--graphite)] text-white">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== AIDE : AJOUTER UN EMPLOYÉ (Utilisateurs) ===================== -->
+<div id="modalAideUtilisateur" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-sm w-full max-w-md shadow-xl">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 class="display text-base font-semibold">Ajouter un employé</h2>
+      <button id="btnFermerAideUtilisateur" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+    </div>
+    <div class="px-5 py-4 text-sm space-y-3">
+      <p>Cette étape se fait directement dans Supabase (2 écrans, sans code) :</p>
+      <ol class="list-decimal list-inside space-y-2">
+        <li>Dans Supabase → <strong>Authentication</strong> → <strong>Users</strong> → <strong>Add user</strong> : renseignez l'e-mail et le mot de passe de l'employé, puis validez.</li>
+        <li>Copiez l'<strong>UID</strong> affiché pour ce nouvel utilisateur.</li>
+        <li>Allez dans <strong>Table Editor</strong> → table <code>profils_utilisateurs</code> → <strong>Insert row</strong>, et remplissez :</li>
+      </ol>
+      <div class="plaque rounded-sm p-3 text-xs mono space-y-1">
+        <p>id → (l'UID copié à l'étape 2)</p>
+        <p>entreprise_id → <span id="aideEntrepriseId">—</span></p>
+        <p>nom_complet → le nom de l'employé</p>
+        <p>role → magasinier / chef_production / vendeur / admin</p>
+        <p>email → le même e-mail qu'à l'étape 1</p>
+        <p>actif → true</p>
+      </div>
+      <p class="text-xs text-[var(--muet)]">Une fois enregistré, l'employé apparaît automatiquement dans la liste ci-dessous et peut se connecter.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== PANNEAU NOTIFICATIONS (la "cloche") ===================== -->
+<div id="modalNotifications" class="fixed inset-0 bg-black/40 hidden items-start justify-center sm:items-center z-50 p-0 sm:p-4">
+  <div class="bg-white w-full sm:max-w-md sm:rounded-sm shadow-xl h-full sm:h-auto sm:max-h-[85vh] flex flex-col">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--trait)]">
+      <h2 class="display text-base font-semibold">Notifications</h2>
+      <div class="flex items-center gap-3">
+        <button id="btnToutMarquerLu" class="text-xs text-[var(--ocre)] hover:underline">Tout marquer lu</button>
+        <button id="btnFermerNotifications" class="text-[var(--muet)] hover:text-[var(--encre)]">✕</button>
+      </div>
+    </div>
+
+    <div id="blocComposerNote" class="hidden border-b border-[var(--trait)] p-3">
+      <button id="btnOuvrirComposerNote" class="text-xs text-[var(--ocre)] hover:underline">+ Diffuser une note de service</button>
+      <form id="formComposerNote" class="hidden mt-3 space-y-2">
+        <select id="noteDestinataireRole" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none">
+          <option value="">Tous les employés</option>
+          <option value="magasinier">Magasinier</option>
+          <option value="chef_production">Chef de production</option>
+          <option value="vendeur">Vendeur</option>
+        </select>
+        <input id="noteTitre" type="text" placeholder="Titre (ex: Nouveau prix)" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+        <textarea id="noteMessage" rows="2" placeholder="Message (optionnel)" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]"></textarea>
+        <div class="flex justify-end gap-2">
+          <button type="button" id="btnAnnulerNote" class="text-xs px-3 py-1.5 rounded-sm border border-[var(--trait)]">Annuler</button>
+          <button type="submit" class="text-xs px-3 py-1.5 rounded-sm bg-[var(--graphite)] text-white">Envoyer</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="listeNotifications" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+// CONFIGURATION — à modifier avec les clés de votre projet Supabase
+// =====================================================================
+const SUPABASE_URL = "https://dswjtwwfegqmuspxbyea.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_bS9WSaWEEdDIjF7dz5ff9Q_iybwHCdJ";
+const { createClient } = supabase;
+const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// =====================================================================
+// ÉTAT GLOBAL DE L'APPLICATION
+// =====================================================================
+const state = {
+  profil: null,
+  categories: [],
+  unites: [],
+  articles: [],       // liste complète (via RPC lister_articles)
+  clients: [],
+  panier: [],
+  moduleActuel: null,
+  utilisateurs: [],
+};
+
+function $(id) { return document.getElementById(id); }
+function echapper(texte) { const d = document.createElement("div"); d.textContent = texte ?? ""; return d.innerHTML; }
+function formaterFCFA(v) { return Number(v ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 0 }) + " F"; }
+function formaterQte(v) { return Number(v ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 }); }
+
+// =====================================================================
+// PERMISSIONS PAR RÔLE — cloisonnement strict, principe du moindre privilège
+// =====================================================================
+const PERMISSIONS_MODULES = {
+  tableau_de_bord: ["admin"],
+  stocks: ["admin", "magasinier", "chef_production"], // vendeur retiré : son besoin (catalogue produits finis) est déjà couvert par Ventes & Caisse
+  production: ["admin", "chef_production"],
+  ventes: ["admin", "vendeur"],
+  crm: ["admin", "vendeur"],
+  utilisateurs: ["admin"],
+  parametres: ["admin"],
+};
+// Écriture (créer/modifier un article, enregistrer un mouvement) : admin et magasinier
+// uniquement. Le chef de production n'agit plus jamais directement sur le stock —
+// son seul levier reste le module Production (déstockage/stockage 100% automatiques).
+const ROLES_ECRITURE_STOCKS = ["admin", "magasinier"];
+// Lecture du coût d'achat : reste ouverte au chef de production (utile pour chiffrer
+// une fabrication), même s'il ne peut plus rien modifier lui-même.
+const ROLES_LECTURE_PRIX_ACHAT = ["admin", "magasinier", "chef_production"];
+function peutAcceder(module, role) { return PERMISSIONS_MODULES[module]?.includes(role) ?? false; }
+function peutEcrireStocks() { return ROLES_ECRITURE_STOCKS.includes(state.profil.role); }
+function peutVoirPrixAchat() { return ROLES_LECTURE_PRIX_ACHAT.includes(state.profil.role); }
+
+const LIBELLES_MENU = {
+  tableau_de_bord: "Tableau de bord", stocks: "Stocks", production: "Production",
+  ventes: "Ventes & Caisse", crm: "Clients & Créances", utilisateurs: "Utilisateurs", parametres: "Paramètres",
+};
+const ICONES_MODULES = {
+  tableau_de_bord: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  stocks: '<path d="M3 7l9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7"/>',
+  production: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  ventes: '<path d="M6 3h15l-1.5 9h-13Z"/><circle cx="9" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/>',
+  crm: '<circle cx="9" cy="8" r="3.2"/><path d="M2.5 19c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><path d="M17 8.5a3 3 0 1 1 0 5.9"/><path d="M20 19c0-2.4-1.3-4.3-3.2-5.3"/>',
+  utilisateurs: '<circle cx="8" cy="8" r="3"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4.3a3 3 0 1 1 0 5.9M18 20c0-2.2-1-4.2-2.6-5.4"/>',
+  parametres: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+};
+const LIBELLES_ROLE = { admin: "Administrateur", magasinier: "Magasinier", chef_production: "Chef de production", vendeur: "Vendeur" };
+const PAGE_ACCUEIL_PAR_ROLE = { admin: "tableau_de_bord", magasinier: "stocks", chef_production: "production", vendeur: "ventes" };
+
+// =====================================================================
+// AUTHENTIFICATION
+// =====================================================================
+async function obtenirProfilCourant() {
+  // Passe par une fonction qui contourne volontairement le verrou
+  // d'abonnement (voir migration) : elle doit toujours répondre, même
+  // pour un compte suspendu, afin qu'on puisse AFFICHER pourquoi il
+  // est bloqué plutôt que de tomber sur un écran vide sans explication.
+  const { data, error } = await supabaseClient.rpc("obtenir_mon_profil_avec_statut");
+  if (error || !data || data.length === 0) { console.error(error); return null; }
+  return data[0];
+}
+
+async function seDeconnecter() {
+  await supabaseClient.auth.signOut();
+  state.profil = null;
+  $("ecranApp").classList.add("hidden");
+  $("ecranBloque").classList.add("hidden");
+  $("ecranConnexion").classList.remove("hidden");
+}
+
+$("btnBasculerMotDePasse").addEventListener("click", () => {
+  const champ = $("motDePasse");
+  const affiche = champ.type === "text";
+  champ.type = affiche ? "password" : "text";
+  $("iconeOeil").innerHTML = affiche
+    ? '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/>'
+    : '<path d="M3 3l18 18M10.6 10.6a3 3 0 0 0 4.24 4.24M9.9 4.24A11 11 0 0 1 12 4c7 0 11 7 11 7a13.5 13.5 0 0 1-3.15 3.9M6.5 6.5A13.5 13.5 0 0 0 1 12s4 7 11 7c1.6 0 3.05-.36 4.32-.97"/>';
+});
+
+$("formConnexion").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("email").value.trim();
+  const motDePasse = $("motDePasse").value;
+  const btn = $("btnConnexion");
+  const erreur = $("messageErreurConnexion");
+  erreur.classList.add("hidden");
+  btn.disabled = true;
+  btn.textContent = "Connexion en cours...";
+  try {
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password: motDePasse });
+    if (error) throw error;
+    await demarrerApplication();
+  } catch (err) {
+    erreur.textContent = "Identifiants incorrects. Vérifiez votre e-mail et mot de passe.";
+    erreur.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Se connecter";
+  }
+});
+
+$("btnDeconnexion").addEventListener("click", seDeconnecter);
+$("btnDeconnexionBloque")?.addEventListener("click", seDeconnecter);
+
+const LIBELLES_STATUT_ABONNEMENT = {
+  suspendu: "Votre accès a été suspendu par l'administrateur de la plateforme.",
+  impaye: "Votre abonnement est impayé. Merci de régulariser votre situation pour réactiver l'accès.",
+};
+
+async function demarrerApplication() {
+  // Un super-admin passe par un tableau de bord entièrement à part,
+  // jamais mélangé avec l'application métier des entreprises clientes.
+  if (window.location.hash === "#superadmin") {
+    const { data: estSuperAdmin } = await supabaseClient.rpc("est_super_admin");
+    if (estSuperAdmin) { await demarrerSuperAdmin(); return; }
+  }
+
+  const profil = await obtenirProfilCourant();
+  if (!profil || !profil.actif) { await seDeconnecter(); return; }
+
+  if (["suspendu", "impaye"].includes(profil.abonnement_statut)) {
+    $("ecranConnexion").classList.add("hidden");
+    $("ecranApp").classList.add("hidden");
+    $("messageBlocage").textContent = LIBELLES_STATUT_ABONNEMENT[profil.abonnement_statut] ?? "Accès suspendu.";
+    $("ecranBloque").classList.remove("hidden");
+    return;
+  }
+
+  state.profil = profil;
+
+  $("ecranConnexion").classList.add("hidden");
+  $("ecranBloque").classList.add("hidden");
+  $("ecranApp").classList.remove("hidden");
+  $("nomEntreprise").textContent = profil.entreprise_nom ?? "Entreprise";
+  $("secteurEntreprise").textContent = profil.entreprise_secteur ?? "";
+  $("nomUtilisateur").textContent = profil.nom_complet;
+  $("roleUtilisateur").textContent = LIBELLES_ROLE[profil.role] ?? profil.role;
+
+  construireMenu();
+  allerA(PAGE_ACCUEIL_PAR_ROLE[profil.role] ?? "stocks");
+  rafraichirCompteurNotifications(); // une seule requête légère, à la connexion
+  if (profil.role === "admin") $("blocComposerNote").classList.remove("hidden");
+
+  // Coordonnées complètes de l'entreprise (adresse, tél., n° contribuable,
+  // logo) — utilisées dynamiquement sur les reçus de vente. Chargées une
+  // seule fois à la connexion, pas à chaque vente.
+  const { data: entreprise } = await supabaseClient.from("entreprises").select("*").eq("id", profil.entreprise_id).single();
+  state.entreprise = entreprise ?? null;
+}
+
+// Reprend la session si déjà connecté (rafraîchissement de page)
+(async () => {
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if (session) await demarrerApplication();
+})();
+
+// Certains navigateurs ne rechargent pas entièrement la page quand seul le
+// "#superadmin" à la fin du lien change (ils la considèrent comme "la même
+// page"). On écoute donc aussi ce changement directement, pour que la porte
+// Super-Admin s'ouvre de façon fiable même sans rechargement complet —
+// utile en particulier pour sortir de l'écran "Accès suspendu".
+window.addEventListener("hashchange", () => {
+  if (window.location.hash === "#superadmin") demarrerApplication();
+});
+
+// =====================================================================
+// NAVIGATION (routeur interne — un seul fichier, plusieurs "écrans")
+// =====================================================================
+function construireMenu() {
+  const conteneur = $("menuNavigation");
+  conteneur.innerHTML = "";
+  Object.keys(LIBELLES_MENU).forEach((module) => {
+    if (!peutAcceder(module, state.profil.role)) return;
+    const el = document.createElement("a");
+    el.href = "#";
+    el.dataset.module = module;
+    el.className = "nav-item text-sm";
+    el.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${ICONES_MODULES[module]}</svg>${LIBELLES_MENU[module]}`;
+    el.addEventListener("click", (e) => { e.preventDefault(); allerA(module); fermerMenuMobile(); });
+    conteneur.appendChild(el);
+  });
+}
+
+// --- Menu mobile (hors champ / hors écran par défaut, ouvert par le bouton ☰) ---
+function ouvrirMenuMobile() {
+  $("barreLaterale").classList.remove("-translate-x-full");
+  $("voileMenu").classList.remove("hidden");
+}
+function fermerMenuMobile() {
+  $("barreLaterale").classList.add("-translate-x-full");
+  $("voileMenu").classList.add("hidden");
+}
+document.getElementById("btnMenuMobile")?.addEventListener("click", ouvrirMenuMobile);
+document.getElementById("btnFermerMenuMobile")?.addEventListener("click", fermerMenuMobile);
+document.getElementById("voileMenu")?.addEventListener("click", fermerMenuMobile);
+
+const RENDUS = {};   // module -> fonction qui retourne le HTML du contenu
+const INITS = {};    // module -> fonction async appelée après affichage
+
+async function allerA(module) {
+  if (!peutAcceder(module, state.profil.role)) {
+    module = PAGE_ACCUEIL_PAR_ROLE[state.profil.role] ?? "stocks";
+  }
+  state.moduleActuel = module;
+  document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("actif", el.dataset.module === module));
+  $("zoneContenu").innerHTML = RENDUS[module] ? RENDUS[module]() : "<p>Module introuvable.</p>";
+  if (INITS[module]) await INITS[module]();
+}
+
+// ==== Modales génériques : ouverture/fermeture ====
+function ouvrirModale(id) { $(id).classList.remove("hidden"); }
+function fermerModale(id) { $(id).classList.add("hidden"); }
+
+// =====================================================================
+// MODULE : STOCKS
+// =====================================================================
+RENDUS.stocks = () => `
+  <header class="flex flex-wrap items-start justify-between gap-4 mb-6">
+    <div>
+      <h1 class="display text-xl font-semibold">Stocks</h1>
+      <p class="text-sm text-[var(--muet)]">Articles, catégories, unités et mouvements de stock</p>
+    </div>
+    <div class="flex gap-2" id="actionsEcritureStocks">
+      <button id="btnOuvrirMouvement" class="border border-[var(--graphite)] text-[var(--graphite)] text-sm font-medium rounded-sm px-4 py-2 hover:bg-black/5">Mouvement de stock</button>
+      <button id="btnOuvrirArticle" class="bg-[var(--graphite)] hover:bg-[var(--graphite-2)] text-white text-sm font-medium rounded-sm px-4 py-2">+ Nouvel article</button>
+    </div>
+  </header>
+  <section class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6" id="resumeAlertesStocks"></section>
+  <div class="flex flex-wrap gap-3 mb-4">
+    <input id="filtreRecherche" type="text" placeholder="Rechercher un article..." class="flex-1 min-w-[200px] border border-[var(--trait)] rounded-sm px-3 py-2 text-sm focus:border-[var(--ocre)] outline-none" />
+    <select id="filtreCategorie" class="border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none"><option value="">Toutes les catégories</option></select>
+    <select id="filtreStatut" class="border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none">
+      <option value="">Tous les statuts</option><option value="bas">Stock bas uniquement</option>
+    </select>
+  </div>
+  <div class="plaque rounded-sm overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-[var(--fond)] border-b border-[var(--trait)] text-left text-xs uppercase tracking-wide text-[var(--muet)]">
+        <tr>
+          <th class="px-4 py-3">Article</th><th class="px-4 py-3">Catégorie</th><th class="px-4 py-3">Type</th>
+          <th class="px-4 py-3 text-right">Stock</th><th class="px-4 py-3 text-right">Seuil</th>
+          <th class="px-4 py-3 text-right col-prix-achat">Prix achat</th><th class="px-4 py-3 text-right">Prix vente</th>
+          <th class="px-4 py-3">Statut</th><th class="px-4 py-3 actions-col"></th>
+        </tr>
+      </thead>
+      <tbody id="corpsTableauStocks" class="divide-y divide-[var(--trait)]"></tbody>
+    </table>
+    <p id="messageVideStocks" class="text-sm text-[var(--muet)] text-center py-10 hidden">Aucun article trouvé.</p>
+  </div>
+`;
+
+INITS.stocks = async () => {
+  if (!ROLES_ECRITURE_STOCKS.includes(state.profil.role)) {
+    document.body.classList.add("lecture-seule");
+    $("actionsEcritureStocks").classList.add("hidden");
+  } else {
+    document.body.classList.remove("lecture-seule");
+  }
+  if (!peutVoirPrixAchat()) document.querySelectorAll(".col-prix-achat").forEach(el => el.remove());
+
+  // Le magasinier ne crée que des matières premières (le champ "Type d'article"
+  // est donc réduit, plutôt que de compter sur le seul refus silencieux de la base).
+  if (state.profil.role === "magasinier") {
+    $("articleType").innerHTML = '<option value="matiere_premiere">Matière première</option>';
+  }
+
+  await chargerReferentielsStocks();
+  await chargerArticlesStocks();
+
+  $("filtreRecherche").addEventListener("input", appliquerFiltresStocks);
+  $("filtreCategorie").addEventListener("change", appliquerFiltresStocks);
+  $("filtreStatut").addEventListener("change", appliquerFiltresStocks);
+
+  if (peutEcrireStocks()) {
+    $("btnOuvrirArticle").addEventListener("click", () => ouvrirModaleArticle(null));
+    $("btnOuvrirMouvement").addEventListener("click", ouvrirModaleMouvement);
+  }
+};
+
+async function chargerReferentielsStocks() {
+  const [{ data: categories }, { data: unites }] = await Promise.all([
+    supabaseClient.from("categories").select("*").order("nom"),
+    supabaseClient.from("unites_mesure").select("*").order("nom"),
+  ]);
+  state.categories = categories ?? [];
+  state.unites = unites ?? [];
+  remplirSelectsCategorieUnite();
+}
+
+function remplirSelectsCategorieUnite() {
+  const optionsCategorie = state.categories.map(c => `<option value="${c.id}">${echapper(c.nom)}</option>`).join("");
+  const filtreCategorie = $("filtreCategorie");
+  if (filtreCategorie) filtreCategorie.innerHTML = '<option value="">Toutes les catégories</option>' + optionsCategorie;
+  const articleCategorie = $("articleCategorie");
+  if (articleCategorie) articleCategorie.innerHTML = '<option value="">— Aucune —</option>' + optionsCategorie + '<option value="__nouveau__">+ Nouvelle catégorie…</option>';
+
+  const articleUnite = $("articleUnite");
+  if (articleUnite) articleUnite.innerHTML = '<option value="">— Aucune —</option>' +
+    state.unites.map(u => `<option value="${u.id}">${echapper(u.nom)} (${echapper(u.symbole)})</option>`).join("") +
+    '<option value="__nouveau__">+ Nouvelle unité…</option>';
+}
+
+async function chargerArticlesStocks() {
+  const { data, error } = await supabaseClient.rpc("lister_articles");
+  if (error) { console.error(error); return; }
+  let articles = data ?? [];
+  // Le magasinier ne reçoit déjà que des matières premières (filtré en base).
+  // Le chef de production, lui, doit garder l'accès complet via le module
+  // Production (pour choisir le produit à fabriquer) — mais dans l'écran
+  // Stocks proprement dit, on ne lui affiche que ce qui le concerne :
+  // "Accès aux stocks de matières premières nécessaires".
+  if (state.profil.role === "chef_production") {
+    articles = articles.filter(a => a.type_article === "matiere_premiere" || a.type_article === "les_deux");
+  }
+  state.articles = articles.sort((a, b) => a.nom.localeCompare(b.nom));
+  remplirSelectArticleMouvement();
+  appliquerFiltresStocks();
+  afficherResumeAlertesStocks();
+}
+
+function afficherResumeAlertesStocks() {
+  const conteneur = $("resumeAlertesStocks");
+  if (!conteneur) return;
+  const actifs = state.articles.filter(a => a.actif);
+  const enAlerte = actifs.filter(a => a.quantite_stock <= a.seuil_alerte);
+  const ruptures = actifs.filter(a => a.quantite_stock <= 0);
+  const cartes = [
+    { label: "Articles suivis", valeur: actifs.length, classe: "" },
+    { label: "En stock bas", valeur: enAlerte.length, classe: enAlerte.length > 0 ? "text-[var(--rouge-alerte)]" : "text-[var(--vert-atelier)]" },
+    { label: "En rupture", valeur: ruptures.length, classe: ruptures.length > 0 ? "text-[var(--rouge-alerte)]" : "text-[var(--vert-atelier)]" },
+  ];
+  conteneur.innerHTML = cartes.map(c => `
+    <div class="plaque rounded-sm p-3">
+      <p class="text-xs text-[var(--muet)] mb-1">${c.label}</p>
+      <p class="chiffre text-xl font-semibold ${c.classe}">${c.valeur}</p>
+    </div>`).join("");
+}
+
+function remplirSelectArticleMouvement() {
+  const select = $("mouvementArticle");
+  if (!select) return;
+  select.innerHTML = state.articles.filter(a => a.actif)
+    .map(a => `<option value="${a.id}">${echapper(a.nom)} (${formaterQte(a.quantite_stock)} ${a.unite_symbole ?? ""})</option>`).join("");
+}
+
+function appliquerFiltresStocks() {
+  const recherche = $("filtreRecherche").value.trim().toLowerCase();
+  const categorieId = $("filtreCategorie").value;
+  const statut = $("filtreStatut").value;
+  const filtres = state.articles.filter(a => {
+    if (recherche && !a.nom.toLowerCase().includes(recherche) && !(a.reference ?? "").toLowerCase().includes(recherche)) return false;
+    if (categorieId && a.categorie_id !== categorieId) return false;
+    if (statut === "bas" && !(a.quantite_stock <= a.seuil_alerte)) return false;
+    return true;
+  });
+  afficherTableauStocks(filtres);
+}
+
+const LIBELLES_TYPE_ARTICLE = { matiere_premiere: "Matière première", produit_fini: "Produit fini", les_deux: "Matière + Produit" };
+
+function afficherTableauStocks(articles) {
+  const corps = $("corpsTableauStocks");
+  const messageVide = $("messageVideStocks");
+  if (articles.length === 0) { corps.innerHTML = ""; messageVide.classList.remove("hidden"); return; }
+  messageVide.classList.add("hidden");
+  const voitPrixAchat = peutVoirPrixAchat();
+  const modifiable = peutEcrireStocks();
+  corps.innerHTML = articles.map(a => {
+    const stockBas = a.quantite_stock <= a.seuil_alerte;
+    const symbole = a.unite_symbole ?? "";
+    const clicRangee = modifiable ? `onclick="ouvrirModaleArticle('${a.id}')"` : "";
+    return `
+      <tr class="hover:bg-[var(--fond)] ${modifiable ? "cursor-pointer" : ""}" ${clicRangee}>
+        <td class="px-4 py-3">
+          <p class="font-medium">${echapper(a.nom)}${!a.actif ? ' <span class="text-xs px-1.5 py-0.5 rounded-full badge-stock-bas align-middle">Inactif</span>' : ""}</p>
+          ${a.reference ? `<p class="text-xs text-[var(--muet)]">Réf. ${echapper(a.reference)}</p>` : ""}
+        </td>
+        <td class="px-4 py-3 text-[var(--muet)]">${echapper(a.categorie_nom ?? "—")}</td>
+        <td class="px-4 py-3 text-[var(--muet)]">${LIBELLES_TYPE_ARTICLE[a.type_article] ?? a.type_article}</td>
+        <td class="px-4 py-3 text-right mono">${formaterQte(a.quantite_stock)} ${symbole}</td>
+        <td class="px-4 py-3 text-right mono text-[var(--muet)]">${formaterQte(a.seuil_alerte)} ${symbole}</td>
+        ${voitPrixAchat ? `<td class="px-4 py-3 text-right mono col-prix-achat">${formaterFCFA(a.prix_achat)}</td>` : ""}
+        <td class="px-4 py-3 text-right mono">${formaterFCFA(a.prix_vente)}</td>
+        <td class="px-4 py-3"><span class="text-xs px-2 py-1 rounded-full ${stockBas ? "badge-stock-bas" : "badge-stock-ok"}">${stockBas ? "Stock bas" : "OK"}</span></td>
+        <td class="px-4 py-3 text-right actions-col">
+          ${modifiable ? `<button class="text-xs text-[var(--ocre)] hover:underline" onclick="event.stopPropagation(); ouvrirModaleArticle('${a.id}')">Modifier</button>` : ""}
+        </td>
+      </tr>`;
+  }).join("");
+}
+
+function ouvrirModaleArticle(articleId) {
+  const form = $("formArticle");
+  form.reset();
+  $("erreurArticle").classList.add("hidden");
+  const article = articleId ? state.articles.find(a => a.id === articleId) : null;
+  $("titreModalArticle").textContent = article ? "Modifier l'article" : "Nouvel article";
+  $("articleId").value = article?.id ?? "";
+  $("articleNom").value = article?.nom ?? "";
+  $("articleReference").value = article?.reference ?? "";
+  $("articleType").value = article?.type_article ?? "produit_fini";
+  $("articleCategorie").value = article?.categorie_id ?? "";
+  $("articleUnite").value = article?.unite_id ?? "";
+  $("articlePrixAchat").value = article?.prix_achat ?? 0;
+  $("articlePrixVente").value = article?.prix_vente ?? 0;
+  $("articleSeuilAlerte").value = article?.seuil_alerte ?? 0;
+  $("articleActif").checked = article ? article.actif : true;
+  $("ligneStockInitial").classList.toggle("hidden", !!article);
+  $("articleStockInitial").value = 0;
+  $("btnSupprimerArticle").classList.toggle("hidden", !article);
+
+  const blocHistorique = $("blocHistoriqueArticle");
+  if (article) {
+    blocHistorique.classList.remove("hidden");
+    chargerHistoriqueMouvementsArticle(article.id);
+  } else {
+    blocHistorique.classList.add("hidden");
+  }
+
+  ouvrirModale("modalArticle");
+}
+
+const LIBELLES_MOTIF_MOUVEMENT = {
+  achat: "Achat fournisseur", vers_atelier: "Remise à l'atelier", ajustement: "Ajustement d'inventaire", perte: "Perte / casse",
+  retour: "Retour client", autre: "Autre", stock_initial: "Stock initial", vente: "Vente", production: "Production",
+};
+
+async function chargerHistoriqueMouvementsArticle(articleId) {
+  const conteneur = $("listeHistoriqueArticle");
+  conteneur.innerHTML = `<p class="text-[var(--muet)]">Chargement...</p>`;
+
+  const { data, error } = await supabaseClient
+    .from("mouvements_stock")
+    .select("*")
+    .eq("article_id", articleId)
+    .order("created_at", { ascending: false })
+    .limit(15);
+
+  if (error) {
+    conteneur.innerHTML = `<p class="text-[var(--rouge-alerte)]">Erreur de chargement.</p>`;
+    return;
+  }
+  if (!data || data.length === 0) {
+    conteneur.innerHTML = `<p class="text-[var(--muet)]">Aucun mouvement enregistré pour cet article.</p>`;
+    return;
+  }
+
+  conteneur.innerHTML = data.map(m => {
+    const date = new Date(m.created_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+    const estEntree = m.type_mouvement === "entree";
+    const motif = LIBELLES_MOTIF_MOUVEMENT[m.motif] ?? m.motif ?? "—";
+    const details = [m.fournisseur ? `Fournisseur : ${m.fournisseur}` : null, m.numero_lot ? `Lot : ${m.numero_lot}` : null].filter(Boolean).join(" · ");
+    return `
+      <div class="flex items-center justify-between border-b border-[var(--trait)] py-1.5">
+        <div>
+          <p class="text-xs text-[var(--muet)]">${date} · ${echapper(motif)}</p>
+          ${details ? `<p class="text-xs text-[var(--muet)]">${echapper(details)}</p>` : ""}
+        </div>
+        <span class="mono text-sm ${estEntree ? "text-[var(--vert-atelier)]" : "text-[var(--rouge-alerte)]"}">
+          ${estEntree ? "+" : "−"} ${formaterQte(m.quantite)}
+        </span>
+      </div>`;
+  }).join("");
+}
+
+$("btnFermerArticle").addEventListener("click", () => fermerModale("modalArticle"));
+$("btnAnnulerArticle").addEventListener("click", () => fermerModale("modalArticle"));
+
+$("btnSupprimerArticle").addEventListener("click", async () => {
+  const id = $("articleId").value;
+  const nom = $("articleNom").value;
+  if (!id) return;
+  if (!confirm(`Supprimer définitivement "${nom}" ? Cette action est irréversible.`)) return;
+
+  const erreurEl = $("erreurArticle");
+  erreurEl.classList.add("hidden");
+  const bouton = $("btnSupprimerArticle");
+  bouton.disabled = true;
+  bouton.textContent = "Suppression...";
+
+  try {
+    const { error } = await supabaseClient.from("articles").delete().eq("id", id);
+    if (error) throw error;
+    fermerModale("modalArticle");
+    await chargerArticlesStocks();
+  } catch (err) {
+    // Violation de clé étrangère (23503) : l'article a déjà été utilisé
+    // dans une vente ou une production — le supprimer casserait cet historique.
+    if (err.code === "23503") {
+      erreurEl.textContent = "Impossible de supprimer : cet article est déjà lié à une vente ou une production. Décochez plutôt \"Article actif\" pour le retirer sans perdre l'historique.";
+    } else {
+      erreurEl.textContent = "Erreur lors de la suppression : " + (err.message ?? "réessayez.");
+    }
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false;
+    bouton.textContent = "Supprimer";
+  }
+});
+
+// Création rapide de catégorie / unité via une simple boîte de dialogue
+// (volontairement minimal pour un fichier unique — reste possible de
+// gérer des libellés composés en tapant, ex: "Sacs, 25kg")
+$("articleCategorie").addEventListener("change", async (e) => {
+  if (e.target.value !== "__nouveau__") return;
+  const nom = prompt("Nom de la nouvelle catégorie :");
+  if (!nom) { e.target.value = ""; return; }
+  const { data, error } = await supabaseClient.from("categories").insert({ entreprise_id: state.profil.entreprise_id, nom }).select().single();
+  if (error) { alert("Erreur : " + error.message); e.target.value = ""; return; }
+  state.categories.push(data);
+  state.categories.sort((a, b) => a.nom.localeCompare(b.nom));
+  remplirSelectsCategorieUnite();
+  $("articleCategorie").value = data.id;
+});
+
+$("articleUnite").addEventListener("change", async (e) => {
+  if (e.target.value !== "__nouveau__") return;
+  const nom = prompt("Nom de la nouvelle unité (ex: Kilogramme) :");
+  if (!nom) { e.target.value = ""; return; }
+  const symbole = prompt("Symbole (ex: Kg) :");
+  if (!symbole) { e.target.value = ""; return; }
+  const { data, error } = await supabaseClient.from("unites_mesure").insert({ entreprise_id: state.profil.entreprise_id, nom, symbole }).select().single();
+  if (error) { alert("Erreur : " + error.message); e.target.value = ""; return; }
+  state.unites.push(data);
+  state.unites.sort((a, b) => a.nom.localeCompare(b.nom));
+  remplirSelectsCategorieUnite();
+  $("articleUnite").value = data.id;
+});
+
+$("formArticle").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreurEl = $("erreurArticle");
+  erreurEl.classList.add("hidden");
+  const id = $("articleId").value || null;
+  const categorieId = $("articleCategorie").value;
+  const uniteId = $("articleUnite").value;
+  if (categorieId === "__nouveau__" || uniteId === "__nouveau__") {
+    erreurEl.textContent = "Merci de créer d'abord la catégorie / unité avant d'enregistrer.";
+    erreurEl.classList.remove("hidden");
+    return;
+  }
+  const donnees = {
+    entreprise_id: state.profil.entreprise_id,
+    nom: $("articleNom").value.trim(),
+    reference: $("articleReference").value.trim() || null,
+    type_article: $("articleType").value,
+    categorie_id: categorieId || null,
+    unite_id: uniteId || null,
+    prix_achat: parseFloat($("articlePrixAchat").value) || 0,
+    prix_vente: parseFloat($("articlePrixVente").value) || 0,
+    seuil_alerte: parseFloat($("articleSeuilAlerte").value) || 0,
+    actif: $("articleActif").checked,
+  };
+  const bouton = $("btnEnregistrerArticle");
+  bouton.disabled = true; bouton.textContent = "Enregistrement...";
+  try {
+    // Retour volontairement limité (sans prix_achat) : voir migration_securite_couts.sql
+    const colonnesRetour = "id, nom, quantite_stock";
+    let article;
+    if (id) {
+      const { data, error } = await supabaseClient.from("articles").update(donnees).eq("id", id).select(colonnesRetour).single();
+      if (error) throw error; article = data;
+    } else {
+      const { data, error } = await supabaseClient.from("articles").insert(donnees).select(colonnesRetour).single();
+      if (error) throw error; article = data;
+    }
+    const stockInitial = parseFloat($("articleStockInitial").value) || 0;
+    if (!id && stockInitial > 0) {
+      await supabaseClient.from("mouvements_stock").insert({
+        entreprise_id: state.profil.entreprise_id, article_id: article.id,
+        type_mouvement: "entree", quantite: stockInitial, motif: "stock_initial", utilisateur_id: state.profil.id,
+      });
+    }
+    fermerModale("modalArticle");
+    await chargerArticlesStocks();
+  } catch (err) {
+    erreurEl.textContent = "Erreur : " + (err.message ?? "réessayez.");
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Enregistrer";
+  }
+});
+
+function ouvrirModaleMouvement() {
+  $("formMouvement").reset();
+  $("erreurMouvement").classList.add("hidden");
+  definirTypeMouvement("entree");
+  ouvrirModale("modalMouvement");
+}
+$("btnFermerMouvement").addEventListener("click", () => fermerModale("modalMouvement"));
+$("btnAnnulerMouvement").addEventListener("click", () => fermerModale("modalMouvement"));
+
+function definirTypeMouvement(type) {
+  $("mouvementType").value = type;
+  document.querySelectorAll(".btn-type-mouvement").forEach(btn => {
+    btn.classList.remove("actif-entree", "actif-sortie");
+    if (btn.dataset.type === type) btn.classList.add(type === "entree" ? "actif-entree" : "actif-sortie");
+  });
+  // Le fournisseur n'a de sens qu'à la réception ; on masque le champ pour une sortie.
+  $("ligneFournisseur").classList.toggle("hidden", type === "sortie");
+  $("mouvementMotif").value = type === "sortie" ? "vers_atelier" : "achat";
+}
+document.querySelectorAll(".btn-type-mouvement").forEach(btn => btn.addEventListener("click", () => definirTypeMouvement(btn.dataset.type)));
+
+$("formMouvement").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreurEl = $("erreurMouvement");
+  erreurEl.classList.add("hidden");
+  const articleId = $("mouvementArticle").value;
+  const type = $("mouvementType").value;
+  const quantite = parseFloat($("mouvementQuantite").value);
+  const motif = $("mouvementMotif").value;
+  const reference = $("mouvementReference").value.trim() || null;
+  const fournisseur = type === "entree" ? ($("mouvementFournisseur").value.trim() || null) : null;
+  const numeroLot = $("mouvementNumeroLot").value.trim() || null;
+  if (!articleId || !quantite || quantite <= 0) {
+    erreurEl.textContent = "Merci de sélectionner un article et une quantité valide.";
+    erreurEl.classList.remove("hidden"); return;
+  }
+  if (type === "sortie") {
+    const article = state.articles.find(a => a.id === articleId);
+    if (article && quantite > article.quantite_stock) {
+      erreurEl.textContent = `Quantité insuffisante en stock (disponible : ${formaterQte(article.quantite_stock)}).`;
+      erreurEl.classList.remove("hidden"); return;
+    }
+  }
+  const bouton = e.target.querySelector('button[type="submit"]');
+  bouton.disabled = true; bouton.textContent = "Enregistrement...";
+  try {
+    const { error } = await supabaseClient.from("mouvements_stock").insert({
+      entreprise_id: state.profil.entreprise_id, article_id: articleId, type_mouvement: type,
+      quantite, motif, reference_document: reference, utilisateur_id: state.profil.id,
+      fournisseur, numero_lot: numeroLot,
+    });
+    if (error) throw error;
+    fermerModale("modalMouvement");
+    await chargerArticlesStocks();
+  } catch (err) {
+    erreurEl.textContent = "Erreur : " + (err.message ?? "réessayez.");
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Enregistrer le mouvement";
+  }
+});
+
+// =====================================================================
+// MODULE : PRODUCTION
+// =====================================================================
+let compteurLigneMatiere = 0;
+
+RENDUS.production = () => `
+  <header class="mb-6">
+    <h1 class="display text-xl font-semibold">Production</h1>
+    <p class="text-sm text-[var(--muet)]">Lancement de lots, nomenclature et clôture traçable</p>
+  </header>
+  <section class="plaque rounded-sm p-6 mb-8">
+    <h2 class="display text-base font-semibold mb-1">Nouveau lot de fabrication</h2>
+    <p class="text-sm text-[var(--muet)] mb-5">Le lancement déstocke immédiatement les matières premières. La clôture (plus tard, depuis l'historique) ajoutera les produits finis bons au stock.</p>
+    <form id="formOrdre" class="space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Numéro de lot</label>
+          <input id="ofNumeroLot" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Produit fini à fabriquer *</label>
+          <select id="ofProduit" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]"></select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Quantité cible *</label>
+        <input id="ofQuantite" type="number" min="0.001" step="0.001" required class="w-full sm:w-1/2 border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <label class="block text-xs font-medium text-[var(--muet)]">Matières premières nécessaires *</label>
+          <button type="button" id="btnAjouterLigneMatiere" class="text-xs text-[var(--ocre)] hover:underline">+ Ajouter une matière</button>
+        </div>
+        <p id="indicationRecette" class="hidden text-xs text-[var(--vert-atelier)] mb-2">Nomenclature mémorisée appliquée automatiquement — ajuste les quantités si besoin.</p>
+        <div id="lignesMatieres" class="space-y-2"></div>
+        <label class="flex items-center gap-2 text-xs text-[var(--muet)] mt-2">
+          <input id="ofMemoriserRecette" type="checkbox" class="rounded-sm" checked />
+          Mémoriser ces quantités comme nomenclature standard de ce produit
+        </label>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Notes de lancement (optionnel)</label>
+        <textarea id="ofNotes" rows="2" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]"></textarea>
+      </div>
+      <p id="erreurOrdre" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+      <div class="flex justify-end">
+        <button type="submit" id="btnValiderOrdre" class="bg-[var(--graphite)] hover:bg-[var(--graphite-2)] text-white text-sm font-medium rounded-sm px-5 py-2.5">Lancer le lot</button>
+      </div>
+    </form>
+  </section>
+  <section>
+    <h2 class="display text-base font-semibold mb-3">Historique des lots</h2>
+    <div class="plaque rounded-sm overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-[var(--fond)] border-b border-[var(--trait)] text-left text-xs uppercase tracking-wide text-[var(--muet)]">
+          <tr><th class="px-4 py-3">Date</th><th class="px-4 py-3">Lot</th><th class="px-4 py-3">Produit</th><th class="px-4 py-3 text-right">Quantité</th><th class="px-4 py-3">Responsable</th><th class="px-4 py-3">Statut</th><th class="px-4 py-3"></th></tr>
+        </thead>
+        <tbody id="corpsHistorique" class="divide-y divide-[var(--trait)]"></tbody>
+      </table>
+      <p id="messageVideHistorique" class="text-sm text-[var(--muet)] text-center py-10 hidden">Aucun ordre de fabrication enregistré.</p>
+    </div>
+  </section>
+`;
+
+let produitsFinisProd = [];
+let matieresPremieresProd = [];
+
+INITS.production = async () => {
+  await chargerArticlesProduction();
+  $("ofNumeroLot").value = genererNumeroLot();
+  $("lignesMatieres").innerHTML = "";
+  ajouterLigneMatiere();
+  await chargerHistoriqueProduction();
+  $("btnAjouterLigneMatiere").addEventListener("click", ajouterLigneMatiere);
+  $("formOrdre").addEventListener("submit", lancerLot);
+  $("ofProduit").addEventListener("change", appliquerRecetteAutomatique);
+  $("ofQuantite").addEventListener("change", appliquerRecetteAutomatique);
+};
+
+function genererNumeroLot() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const suffixe = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `LOT-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${suffixe}`;
+}
+
+async function chargerArticlesProduction() {
+  const { data, error } = await supabaseClient.rpc("lister_articles");
+  if (error) { console.error(error); return; }
+  const articles = (data ?? []).filter(a => a.actif);
+  produitsFinisProd = articles.filter(a => a.type_article === "produit_fini" || a.type_article === "les_deux");
+  matieresPremieresProd = articles.filter(a => a.type_article === "matiere_premiere" || a.type_article === "les_deux");
+  $("ofProduit").innerHTML = produitsFinisProd.map(a => `<option value="${a.id}">${echapper(a.nom)}</option>`).join("");
+}
+
+// Si une nomenclature a déjà été mémorisée pour ce produit, pré-remplit
+// automatiquement les lignes de matières, mises à l'échelle de la
+// quantité cible saisie — l'utilisateur garde la main pour ajuster.
+async function appliquerRecetteAutomatique() {
+  const produitId = $("ofProduit").value;
+  if (!produitId) return;
+  const { data, error } = await supabaseClient
+    .from("recettes_production")
+    .select("matiere_id, quantite_par_unite")
+    .eq("produit_id", produitId);
+  if (error || !data || data.length === 0) { $("indicationRecette").classList.add("hidden"); return; }
+
+  const quantiteCible = parseFloat($("ofQuantite").value) || 0;
+  $("lignesMatieres").innerHTML = "";
+  data.forEach(r => {
+    ajouterLigneMatiere();
+    const derniereLigne = document.querySelector("#lignesMatieres > div:last-child");
+    derniereLigne.querySelector(".select-matiere").value = r.matiere_id;
+    if (quantiteCible > 0) {
+      derniereLigne.querySelector(".input-quantite-matiere").value = (r.quantite_par_unite * quantiteCible).toFixed(3);
+    }
+  });
+  $("indicationRecette").classList.remove("hidden");
+}
+
+function remplirSelectMatiere(select) {
+  const val = select.value;
+  select.innerHTML = '<option value="">— Choisir une matière —</option>' +
+    matieresPremieresProd.map(a => `<option value="${a.id}">${echapper(a.nom)} (dispo : ${formaterQte(a.quantite_stock)} ${a.unite_symbole ?? ""})</option>`).join("");
+  if (val) select.value = val;
+}
+
+function ajouterLigneMatiere() {
+  compteurLigneMatiere++;
+  const div = document.createElement("div");
+  div.className = "border border-[var(--trait)] rounded-sm p-2 space-y-2";
+  div.id = `ligne-matiere-${compteurLigneMatiere}`;
+  div.innerHTML = `
+    <select class="select-matiere w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]"></select>
+    <div class="flex gap-2">
+      <input type="number" min="0.001" step="0.001" placeholder="Quantité utilisée" class="input-quantite-matiere flex-1 min-w-0 border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+      <button type="button" class="btn-supprimer-ligne shrink-0 text-[var(--muet)] hover:text-[var(--rouge-alerte)] border border-[var(--trait)] rounded-sm px-3">✕</button>
+    </div>`;
+  $("lignesMatieres").appendChild(div);
+  remplirSelectMatiere(div.querySelector(".select-matiere"));
+  div.querySelector(".btn-supprimer-ligne").addEventListener("click", () => {
+    if (document.querySelectorAll("#lignesMatieres > div").length > 1) div.remove();
+  });
+}
+
+function lireLignesMatieres() {
+  const lignes = [];
+  document.querySelectorAll("#lignesMatieres > div").forEach(div => {
+    const matiereId = div.querySelector(".select-matiere").value;
+    const quantite = parseFloat(div.querySelector(".input-quantite-matiere").value);
+    if (matiereId && quantite > 0) lignes.push({ matiere_id: matiereId, quantite_utilisee: quantite });
+  });
+  return lignes;
+}
+
+// Lancement du lot : crée l'ordre de fabrication (statut "en_cours") et
+// déstocke immédiatement les matières premières. Le produit fini
+// n'entre PAS encore en stock — ça, c'est le rôle de la clôture,
+// une étape distincte et volontairement séparée dans le temps.
+async function lancerLot(e) {
+  e.preventDefault();
+  const erreurEl = $("erreurOrdre");
+  erreurEl.classList.add("hidden");
+  const produitId = $("ofProduit").value;
+  const quantiteCible = parseFloat($("ofQuantite").value);
+  const numeroLot = $("ofNumeroLot").value.trim() || genererNumeroLot();
+  const notes = $("ofNotes").value.trim() || null;
+  const memoriserRecette = $("ofMemoriserRecette").checked;
+  const lignesMatieres = lireLignesMatieres();
+
+  if (!produitId || !quantiteCible || quantiteCible <= 0) { afficherErreurOrdre("Merci de choisir un produit et une quantité cible valide."); return; }
+  if (lignesMatieres.length === 0) { afficherErreurOrdre("Merci d'ajouter au moins une matière première consommée."); return; }
+
+  const besoins = {};
+  lignesMatieres.forEach(l => { besoins[l.matiere_id] = (besoins[l.matiere_id] ?? 0) + l.quantite_utilisee; });
+  for (const [matiereId, qteNecessaire] of Object.entries(besoins)) {
+    const matiere = matieresPremieresProd.find(m => m.id === matiereId);
+    if (matiere && qteNecessaire > matiere.quantite_stock) {
+      afficherErreurOrdre(`Stock insuffisant pour "${matiere.nom}" (disponible : ${formaterQte(matiere.quantite_stock)}, demandé : ${formaterQte(qteNecessaire)}).`);
+      return;
+    }
+  }
+
+  const bouton = $("btnValiderOrdre");
+  bouton.disabled = true; bouton.textContent = "Lancement en cours...";
+  let ordreCree = null;
+  try {
+    const { data: ordre, error: e1 } = await supabaseClient.from("ordres_fabrication").insert({
+      entreprise_id: state.profil.entreprise_id, produit_id: produitId, quantite_produite: quantiteCible,
+      numero_lot: numeroLot, statut: "en_cours", date_debut: new Date().toISOString(),
+      responsable_id: state.profil.id, notes,
+    }).select().single();
+    if (e1) throw e1;
+    ordreCree = ordre;
+
+    const { error: e2 } = await supabaseClient.from("ordre_fabrication_matieres").insert(
+      lignesMatieres.map(l => ({ entreprise_id: state.profil.entreprise_id, ordre_fabrication_id: ordreCree.id, matiere_id: l.matiere_id, quantite_utilisee: l.quantite_utilisee }))
+    );
+    if (e2) throw e2;
+
+    if (memoriserRecette && quantiteCible > 0) {
+      await Promise.all(lignesMatieres.map(l =>
+        supabaseClient.rpc("enregistrer_ligne_recette", {
+          p_produit_id: produitId, p_matiere_id: l.matiere_id, p_quantite_par_unite: l.quantite_utilisee / quantiteCible,
+        })
+      ));
+    }
+
+    $("formOrdre").reset();
+    $("ofNumeroLot").value = genererNumeroLot();
+    $("ofMemoriserRecette").checked = true;
+    $("indicationRecette").classList.add("hidden");
+    $("lignesMatieres").innerHTML = "";
+    ajouterLigneMatiere();
+    await chargerArticlesProduction();
+    await chargerHistoriqueProduction();
+  } catch (err) {
+    afficherErreurOrdre("Erreur lors du lancement : " + (err.message ?? "réessayez."));
+    if (ordreCree) { await chargerArticlesProduction(); await chargerHistoriqueProduction(); }
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Lancer le lot";
+  }
+}
+
+function afficherErreurOrdre(msg) { const el = $("erreurOrdre"); el.textContent = msg; el.classList.remove("hidden"); }
+
+const LIBELLES_STATUT_OF = {
+  planifie: { texte: "Planifié", classe: "badge-stock-bas" }, en_cours: { texte: "En cours", classe: "badge-stock-bas" },
+  termine: { texte: "Terminé", classe: "badge-stock-ok" }, annule: { texte: "Annulé", classe: "badge-stock-bas" },
+};
+
+async function chargerHistoriqueProduction() {
+  const { data, error } = await supabaseClient.from("ordres_fabrication")
+    .select("*, produit:articles(nom, unites_mesure(symbole)), responsable:profils_utilisateurs(nom_complet)")
+    .order("created_at", { ascending: false }).limit(50);
+  if (error) { console.error(error); return; }
+  const corps = $("corpsHistorique");
+  const messageVide = $("messageVideHistorique");
+  const ordres = data ?? [];
+  if (ordres.length === 0) { corps.innerHTML = ""; messageVide.classList.remove("hidden"); return; }
+  messageVide.classList.add("hidden");
+  corps.innerHTML = ordres.map(o => {
+    const statut = LIBELLES_STATUT_OF[o.statut] ?? { texte: o.statut, classe: "badge-stock-bas" };
+    const date = new Date(o.created_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+    const symbole = o.produit?.unites_mesure?.symbole ?? "";
+    return `
+      <tr class="hover:bg-[var(--fond)]">
+        <td class="px-4 py-3 text-[var(--muet)]">${date}</td>
+        <td class="px-4 py-3 mono text-xs">${echapper(o.numero_lot ?? "—")}</td>
+        <td class="px-4 py-3 font-medium">${echapper(o.produit?.nom ?? "—")}</td>
+        <td class="px-4 py-3 text-right mono">${formaterQte(o.quantite_produite)} ${symbole}${o.quantite_rebuts > 0 ? ` <span class="text-[var(--rouge-alerte)]">(-${formaterQte(o.quantite_rebuts)})</span>` : ""}</td>
+        <td class="px-4 py-3 text-[var(--muet)]">${echapper(o.responsable?.nom_complet ?? "—")}</td>
+        <td class="px-4 py-3"><span class="text-xs px-2 py-1 rounded-full ${statut.classe}">${statut.texte}</span></td>
+        <td class="px-4 py-3 text-right whitespace-nowrap">
+          ${o.statut === "en_cours" ? `<button class="text-xs text-[var(--ocre)] hover:underline mr-3" onclick="ouvrirModaleCloturerLot('${o.id}')">Clôturer</button>` : ""}
+          <button class="text-xs text-[var(--ocre)] hover:underline" onclick="ouvrirDetailOF('${o.id}')">Détails</button>
+        </td>
+      </tr>`;
+  }).join("");
+}
+
+// --- Clôture d'un lot : quantité bonne, rebuts, observations ---
+async function ouvrirModaleCloturerLot(ordreId) {
+  const { data: ordre, error } = await supabaseClient.from("ordres_fabrication")
+    .select("*, produit:articles(nom, unites_mesure(symbole))").eq("id", ordreId).single();
+  if (error || !ordre) { alert("Impossible de charger cet ordre."); return; }
+
+  $("cloturerOrdreId").value = ordreId;
+  $("cloturerInfosLot").textContent =
+    `Lot ${ordre.numero_lot ?? "—"} · ${ordre.produit?.nom ?? "Produit"} · Quantité cible : ${formaterQte(ordre.quantite_produite)} ${ordre.produit?.unites_mesure?.symbole ?? ""}`;
+  $("cloturerQuantiteBonne").value = ordre.quantite_produite;
+  $("cloturerQuantiteRebuts").value = 0;
+  $("cloturerObservations").value = "";
+  $("erreurCloturerLot").classList.add("hidden");
+  ouvrirModale("modalCloturerLot");
+}
+$("btnFermerCloturerLot")?.addEventListener("click", () => fermerModale("modalCloturerLot"));
+$("btnAnnulerCloturerLot")?.addEventListener("click", () => fermerModale("modalCloturerLot"));
+
+$("formCloturerLot")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreurEl = $("erreurCloturerLot");
+  erreurEl.classList.add("hidden");
+  const ordreId = $("cloturerOrdreId").value;
+  const quantiteBonne = parseFloat($("cloturerQuantiteBonne").value);
+  const quantiteRebuts = parseFloat($("cloturerQuantiteRebuts").value) || 0;
+  const observations = $("cloturerObservations").value.trim() || null;
+
+  if (isNaN(quantiteBonne) || quantiteBonne < 0) {
+    erreurEl.textContent = "Merci de saisir une quantité de produits finis valide.";
+    erreurEl.classList.remove("hidden"); return;
+  }
+
+  const bouton = e.target.querySelector('button[type="submit"]');
+  bouton.disabled = true; bouton.textContent = "Clôture en cours...";
+  try {
+    const { error } = await supabaseClient.from("ordres_fabrication").update({
+      quantite_produite: quantiteBonne, quantite_rebuts: quantiteRebuts,
+      notes: observations, statut: "termine", date_fin: new Date().toISOString(),
+    }).eq("id", ordreId);
+    if (error) throw error;
+
+    fermerModale("modalCloturerLot");
+    await chargerArticlesProduction();
+    await chargerHistoriqueProduction();
+  } catch (err) {
+    erreurEl.textContent = "Erreur lors de la clôture : " + (err.message ?? "réessayez.");
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Clôturer le lot";
+  }
+});
+
+async function ouvrirDetailOF(ordreId) {
+  const { data: ordre } = await supabaseClient.from("ordres_fabrication")
+    .select("*, produit:articles(nom, unites_mesure(symbole)), responsable:profils_utilisateurs(nom_complet)").eq("id", ordreId).single();
+  const { data: matieres } = await supabaseClient.from("ordre_fabrication_matieres")
+    .select("*, matiere:articles(nom, unites_mesure(symbole))").eq("ordre_fabrication_id", ordreId);
+  const statut = LIBELLES_STATUT_OF[ordre.statut] ?? { texte: ordre.statut };
+  const total = Number(ordre.quantite_produite ?? 0) + Number(ordre.quantite_rebuts ?? 0);
+  const tauxRebut = total > 0 ? ((ordre.quantite_rebuts / total) * 100).toFixed(1) : null;
+  $("entetesDetailOF").innerHTML = `
+    <p><span class="text-[var(--muet)]">Lot :</span> ${echapper(ordre.numero_lot ?? "—")}</p>
+    <p><span class="text-[var(--muet)]">Produit :</span> ${echapper(ordre.produit?.nom ?? "—")}</p>
+    <p><span class="text-[var(--muet)]">Quantité ${ordre.statut === "termine" ? "bonne" : "cible"} :</span> ${formaterQte(ordre.quantite_produite)} ${ordre.produit?.unites_mesure?.symbole ?? ""}</p>
+    ${ordre.quantite_rebuts > 0 ? `<p><span class="text-[var(--muet)]">Rebuts / pertes :</span> ${formaterQte(ordre.quantite_rebuts)} ${ordre.produit?.unites_mesure?.symbole ?? ""} (${tauxRebut}%)</p>` : ""}
+    <p><span class="text-[var(--muet)]">Statut :</span> ${statut.texte}</p>
+    <p><span class="text-[var(--muet)]">Responsable :</span> ${echapper(ordre.responsable?.nom_complet ?? "—")}</p>
+    ${ordre.notes ? `<p><span class="text-[var(--muet)]">${ordre.statut === "termine" ? "Observations" : "Notes"} :</span> ${echapper(ordre.notes)}</p>` : ""}`;
+  $("listeMatieresDetailOF").innerHTML = (matieres ?? []).map(m => `
+    <li class="flex justify-between border-b border-[var(--trait)] py-1.5">
+      <span>${echapper(m.matiere?.nom ?? "—")}</span>
+      <span class="mono">${formaterQte(m.quantite_utilisee)} ${m.matiere?.unites_mesure?.symbole ?? ""}</span>
+    </li>`).join("") || `<li class="text-[var(--muet)]">Aucune matière enregistrée.</li>`;
+  ouvrirModale("modalDetailOF");
+}
+$("btnFermerDetailOF").addEventListener("click", () => fermerModale("modalDetailOF"));
+
+// =====================================================================
+// MODULE : VENTES & CAISSE
+// =====================================================================
+let produitsDisponiblesVentes = [];
+
+RENDUS.ventes = () => `
+  <div class="flex flex-col lg:flex-row gap-6">
+    <section class="flex-1 min-w-0">
+      <header class="mb-4">
+        <h1 class="display text-xl font-semibold">Caisse</h1>
+        <p class="text-sm text-[var(--muet)]">Produits finis disponibles en stock</p>
+      </header>
+      <input id="filtreProduit" type="text" placeholder="Rechercher un produit..." class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mb-4 outline-none focus:border-[var(--ocre)]" />
+      <div id="grilleProduits" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+      <p id="messageAucunProduit" class="text-sm text-[var(--muet)] text-center py-10 hidden">Aucun produit fini disponible en stock pour le moment.</p>
+    </section>
+    <aside class="w-full lg:w-96 shrink-0">
+      <div class="plaque rounded-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="display text-base font-semibold">Panier</h2>
+          <span id="venteNumeroTicket" class="text-xs mono text-[var(--muet)]"></span>
+        </div>
+        <div id="lignesPanier" class="space-y-3 max-h-64 overflow-y-auto mb-4"></div>
+        <p id="messagePanierVide" class="text-sm text-[var(--muet)] py-6 text-center">Aucun article sélectionné.</p>
+        <div class="border-t border-[var(--trait)] pt-3 space-y-2 text-sm">
+          <div class="flex justify-between text-[var(--muet)]"><span>Sous-total</span><span id="montantSousTotal" class="mono">0</span></div>
+          <div class="flex justify-between items-center">
+            <label for="remiseInput" class="text-[var(--muet)]">Remise (FCFA)</label>
+            <input id="remiseInput" type="number" min="0" step="1" value="0" class="w-28 border border-[var(--trait)] rounded-sm px-2 py-1 text-right mono text-sm outline-none focus:border-[var(--ocre)]" />
+          </div>
+          <div class="flex justify-between font-semibold text-base pt-1"><span>Total à payer</span><span id="montantTotal" class="mono">0</span></div>
+        </div>
+        <div class="border-t border-[var(--trait)] mt-4 pt-4 space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-[var(--muet)] mb-1">Mode de paiement</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-mode="espece" class="btn-mode-paiement border rounded-sm py-2 text-xs font-medium border-[var(--ocre)] text-[var(--ocre)]">Espèces</button>
+              <button type="button" data-mode="mobile_money" class="btn-mode-paiement border rounded-sm py-2 text-xs font-medium border-[var(--trait)] text-[var(--muet)]">Mobile Money</button>
+              <button type="button" data-mode="credit" class="btn-mode-paiement border rounded-sm py-2 text-xs font-medium border-[var(--trait)] text-[var(--muet)]">Crédit</button>
+            </div>
+            <input type="hidden" id="modePaiement" value="espece" />
+          </div>
+          <div id="ligneMonnaie">
+            <label class="block text-xs font-medium text-[var(--muet)] mb-1">Montant reçu du client (FCFA)</label>
+            <input id="montantRecuInput" type="number" min="0" step="1" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+            <div class="flex justify-between text-sm mt-1.5">
+              <span class="text-[var(--muet)]">Monnaie à rendre</span>
+              <span id="monnaieARendre" class="mono font-medium">0</span>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[var(--muet)] mb-1">Client <span id="clientObligatoire" class="text-[var(--rouge-alerte)] hidden">(obligatoire pour une vente à crédit)</span></label>
+            <select id="venteClient" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]"><option value="">— Client de passage —</option></select>
+            <button type="button" id="btnNouveauClientVente" class="text-xs text-[var(--ocre)] hover:underline mt-1">+ Nouveau client</button>
+          </div>
+          <div id="ligneAcompte" class="hidden">
+            <label class="block text-xs font-medium text-[var(--muet)] mb-1">Acompte versé maintenant (FCFA)</label>
+            <input id="acompteInput" type="number" min="0" step="1" value="0" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm mono outline-none focus:border-[var(--ocre)]" />
+            <p class="text-xs text-[var(--muet)] mt-1">Le solde restant sera ajouté à la créance du client.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-[var(--muet)] mb-1">Notes (optionnel)</label>
+            <input id="venteNotes" type="text" placeholder="Ex: livraison prioritaire demandée" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+          </div>
+          <p id="erreurVente" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+          <button id="btnEncaisser" class="w-full bg-[var(--graphite)] hover:bg-[var(--graphite-2)] text-white text-sm font-medium rounded-sm py-2.5">Encaisser la vente</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+`;
+
+INITS.ventes = async () => {
+  state.panier = [];
+  await chargerProduitsDisponiblesVentes();
+  await chargerClientsPourVentes();
+  afficherPanierVentes();
+  definirModePaiement("espece");
+  genererNouveauNumeroTicket();
+
+  $("filtreProduit").addEventListener("input", afficherGrilleProduitsVentes);
+  $("remiseInput").addEventListener("input", recalculerTotauxVentes);
+  $("acompteInput").addEventListener("input", recalculerTotauxVentes);
+  $("montantRecuInput").addEventListener("input", recalculerTotauxVentes);
+  document.querySelectorAll(".btn-mode-paiement").forEach(btn => btn.addEventListener("click", () => definirModePaiement(btn.dataset.mode)));
+  $("btnNouveauClientVente").addEventListener("click", creerClientRapideDepuisVente);
+  $("btnEncaisser").addEventListener("click", encaisserVente);
+};
+
+function genererNouveauNumeroTicket() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const suffixe = Math.random().toString(36).slice(2, 6).toUpperCase();
+  state.numeroFactureCourant = `FACT-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${suffixe}`;
+  const el = $("venteNumeroTicket");
+  if (el) el.textContent = state.numeroFactureCourant;
+}
+
+async function chargerProduitsDisponiblesVentes() {
+  const { data, error } = await supabaseClient.rpc("lister_articles");
+  if (error) { console.error(error); return; }
+  produitsDisponiblesVentes = (data ?? []).filter(a => a.actif && ["produit_fini", "les_deux"].includes(a.type_article) && a.quantite_stock > 0);
+  afficherGrilleProduitsVentes();
+}
+
+async function chargerClientsPourVentes() {
+  const { data, error } = await supabaseClient.from("clients").select("*").order("nom");
+  if (error) { console.error(error); return; }
+  state.clients = data ?? [];
+  remplirSelectClientVentes();
+}
+function remplirSelectClientVentes() {
+  const select = $("venteClient");
+  const val = select.value;
+  select.innerHTML = '<option value="">— Client de passage —</option>' +
+    state.clients.map(c => `<option value="${c.id}">${echapper(c.nom)}${c.telephone ? " · " + echapper(c.telephone) : ""}</option>`).join("");
+  if (val) select.value = val;
+}
+
+function afficherGrilleProduitsVentes() {
+  const recherche = $("filtreProduit").value.trim().toLowerCase();
+  const grille = $("grilleProduits");
+  const messageVide = $("messageAucunProduit");
+  const filtres = produitsDisponiblesVentes.filter(p => !recherche || p.nom.toLowerCase().includes(recherche));
+  if (filtres.length === 0) { grille.innerHTML = ""; messageVide.classList.remove("hidden"); return; }
+  messageVide.classList.add("hidden");
+  grille.innerHTML = filtres.map(p => {
+    const dansPanier = state.panier.find(l => l.article_id === p.id);
+    const restant = p.quantite_stock - (dansPanier?.quantite ?? 0);
+    return `
+      <button type="button" class="carte-produit rounded-sm p-3 text-left" ${restant <= 0 ? "disabled" : ""} onclick="ajouterAuPanierVentes('${p.id}')">
+        <p class="text-sm font-medium leading-snug">${echapper(p.nom)}</p>
+        <p class="chiffre text-sm mt-1 text-[var(--ocre)]">${formaterFCFA(p.prix_vente).replace(" F","")} F</p>
+        <p class="text-xs text-[var(--muet)] mt-1">${formaterQte(restant)} ${p.unite_symbole ?? ""} dispo.</p>
+      </button>`;
+  }).join("");
+}
+
+function ajouterAuPanierVentes(articleId) {
+  const produit = produitsDisponiblesVentes.find(p => p.id === articleId);
+  if (!produit) return;
+  const ligne = state.panier.find(l => l.article_id === articleId);
+  if (ligne) { if (ligne.quantite < produit.quantite_stock) ligne.quantite += 1; }
+  else state.panier.push({ article_id: produit.id, nom: produit.nom, prix_vente: produit.prix_vente, quantite: 1, stock_disponible: produit.quantite_stock, symbole: produit.unite_symbole ?? "" });
+  afficherPanierVentes(); afficherGrilleProduitsVentes();
+}
+function modifierQuantitePanierVentes(articleId, nouvelleQuantite) {
+  const ligne = state.panier.find(l => l.article_id === articleId);
+  if (!ligne) return;
+  const quantite = Math.max(0, Math.min(nouvelleQuantite, ligne.stock_disponible));
+  if (quantite === 0) { retirerDuPanierVentes(articleId); return; }
+  ligne.quantite = quantite;
+  afficherPanierVentes(); afficherGrilleProduitsVentes();
+}
+function retirerDuPanierVentes(articleId) {
+  state.panier = state.panier.filter(l => l.article_id !== articleId);
+  afficherPanierVentes(); afficherGrilleProduitsVentes();
+}
+
+function afficherPanierVentes() {
+  const conteneur = $("lignesPanier");
+  const messageVide = $("messagePanierVide");
+  if (state.panier.length === 0) { conteneur.innerHTML = ""; messageVide.classList.remove("hidden"); }
+  else {
+    messageVide.classList.add("hidden");
+    conteneur.innerHTML = state.panier.map(l => `
+      <div class="flex items-center gap-2">
+        <div class="flex-1 min-w-0"><p class="text-sm truncate">${echapper(l.nom)}</p><p class="text-xs text-[var(--muet)] mono">${formaterFCFA(l.prix_vente)} / ${l.symbole}</p></div>
+        <div class="flex items-center border border-[var(--trait)] rounded-sm">
+          <button type="button" class="px-2 text-sm" onclick="modifierQuantitePanierVentes('${l.article_id}', ${l.quantite - 1})">−</button>
+          <input type="number" min="1" max="${l.stock_disponible}" value="${l.quantite}" class="w-12 text-center text-sm mono outline-none" onchange="modifierQuantitePanierVentes('${l.article_id}', parseFloat(this.value) || 0)" />
+          <button type="button" class="px-2 text-sm" onclick="modifierQuantitePanierVentes('${l.article_id}', ${l.quantite + 1})">+</button>
+        </div>
+        <button type="button" class="text-[var(--muet)] hover:text-[var(--rouge-alerte)] px-1" onclick="retirerDuPanierVentes('${l.article_id}')">✕</button>
+      </div>`).join("");
+  }
+  recalculerTotauxVentes();
+}
+
+function recalculerTotauxVentes() {
+  const sousTotal = state.panier.reduce((s, l) => s + l.quantite * l.prix_vente, 0);
+  const remise = Math.max(0, parseFloat($("remiseInput").value) || 0);
+  const total = Math.max(0, sousTotal - remise);
+  $("montantSousTotal").textContent = formaterFCFA(sousTotal);
+  $("montantTotal").textContent = formaterFCFA(total);
+  const acompteInput = $("acompteInput");
+  if (parseFloat(acompteInput.value) > total) acompteInput.value = total;
+
+  // Monnaie à rendre (Espèces / Mobile Money uniquement) : différence entre
+  // ce que le client remet physiquement et le total réellement dû.
+  const montantRecu = parseFloat($("montantRecuInput").value) || 0;
+  const monnaie = montantRecu - total;
+  const spanMonnaie = $("monnaieARendre");
+  spanMonnaie.textContent = formaterFCFA(Math.abs(monnaie));
+  spanMonnaie.className = "mono font-medium " + (monnaie < 0 ? "text-[var(--rouge-alerte)]" : "text-[var(--vert-atelier)]");
+  if (monnaie < 0 && montantRecu > 0) spanMonnaie.textContent += " manquant";
+
+  return { sousTotal, remise, total, montantRecu };
+}
+
+function definirModePaiement(mode) {
+  $("modePaiement").value = mode;
+  document.querySelectorAll(".btn-mode-paiement").forEach(btn => btn.classList.toggle("actif", btn.dataset.mode === mode));
+  const estCredit = mode === "credit";
+  $("clientObligatoire").classList.toggle("hidden", !estCredit);
+  $("ligneAcompte").classList.toggle("hidden", !estCredit);
+  $("ligneMonnaie").classList.toggle("hidden", estCredit);
+  if (!estCredit) $("acompteInput").value = 0;
+  if (estCredit) $("montantRecuInput").value = "";
+  recalculerTotauxVentes();
+}
+
+async function creerClientRapideDepuisVente() {
+  const nom = prompt("Nom du client :");
+  if (!nom) return;
+  const telephone = prompt("Téléphone (optionnel) :") || null;
+  const { data, error } = await supabaseClient.from("clients").insert({ entreprise_id: state.profil.entreprise_id, nom, telephone }).select().single();
+  if (error) { alert("Erreur : " + error.message); return; }
+  state.clients.push(data);
+  state.clients.sort((a, b) => a.nom.localeCompare(b.nom));
+  remplirSelectClientVentes();
+  $("venteClient").value = data.id;
+}
+
+async function encaisserVente() {
+  const erreurEl = $("erreurVente");
+  erreurEl.classList.add("hidden");
+  if (state.panier.length === 0) { erreurEl.textContent = "Le panier est vide."; erreurEl.classList.remove("hidden"); return; }
+  const mode = $("modePaiement").value;
+  const clientId = $("venteClient").value || null;
+  if (mode === "credit" && !clientId) { erreurEl.textContent = "Une vente à crédit doit obligatoirement être liée à un client."; erreurEl.classList.remove("hidden"); return; }
+
+  for (const ligne of state.panier) {
+    const produit = produitsDisponiblesVentes.find(p => p.id === ligne.article_id);
+    if (!produit || ligne.quantite > produit.quantite_stock) { erreurEl.textContent = `Stock insuffisant pour "${ligne.nom}". Merci de rafraîchir le panier.`; erreurEl.classList.remove("hidden"); return; }
+  }
+
+  const { total, montantRecu } = recalculerTotauxVentes();
+  if (mode !== "credit" && montantRecu > 0 && montantRecu < total) {
+    erreurEl.textContent = `Montant reçu insuffisant (reçu : ${formaterFCFA(montantRecu)}, dû : ${formaterFCFA(total)}).`;
+    erreurEl.classList.remove("hidden"); return;
+  }
+  const acompte = mode === "credit" ? Math.max(0, parseFloat($("acompteInput").value) || 0) : total;
+  const montantPaye = Math.min(acompte, total);
+  let statutPaiement = "paye";
+  if (montantPaye <= 0) statutPaiement = "impaye"; else if (montantPaye < total) statutPaiement = "partiel";
+
+  const bouton = $("btnEncaisser");
+  bouton.disabled = true; bouton.textContent = "Encaissement en cours...";
+  try {
+    const { data: vente, error: e1 } = await supabaseClient.from("ventes").insert({
+      entreprise_id: state.profil.entreprise_id, client_id: clientId, vendeur_id: state.profil.id,
+      montant_total: total, mode_paiement: mode, montant_paye: montantPaye, statut_paiement: statutPaiement,
+      notes: $("venteNotes").value.trim() || null,
+      numero_facture: state.numeroFactureCourant,
+    }).select().single();
+    if (e1) throw e1;
+
+    const { error: e2 } = await supabaseClient.from("vente_lignes").insert(
+      state.panier.map(l => ({ entreprise_id: state.profil.entreprise_id, vente_id: vente.id, article_id: l.article_id, quantite: l.quantite, prix_unitaire: l.prix_vente }))
+    );
+    if (e2) throw e2;
+
+    const client = state.clients.find(c => c.id === clientId);
+    const solde = total - montantPaye;
+    let recap = `${vente.numero_facture ?? ""} · ${{ espece: "Espèces", mobile_money: "Mobile Money", credit: "Crédit" }[mode]} · ${formaterFCFA(total)}`;
+    if (client) recap += ` · ${client.nom}`;
+    if (mode !== "credit" && montantRecu > total) recap += ` · Monnaie à rendre : ${formaterFCFA(montantRecu - total)}`;
+    if (mode === "credit" && solde > 0) recap += ` · Solde à crédit : ${formaterFCFA(solde)}`;
+    $("recapVente").textContent = recap;
+
+    // Conservé pour pouvoir afficher/partager le reçu — le panier lui est
+    // remis à zéro juste après pour la vente suivante.
+    state.derniereVente = {
+      numero: vente.numero_facture, date: new Date(), mode,
+      lignes: state.panier.map(l => ({ nom: l.nom, quantite: l.quantite, prixVente: l.prix_vente, symbole: l.symbole })),
+      sousTotal: state.panier.reduce((s, l) => s + l.quantite * l.prix_vente, 0),
+      remise: parseFloat($("remiseInput").value) || 0, total, montantPaye, solde,
+      client: client ? { nom: client.nom, telephone: client.telephone } : null,
+    };
+
+    ouvrirModale("modalConfirmationVente");
+
+    state.panier = [];
+    $("remiseInput").value = 0; $("acompteInput").value = 0; $("venteNotes").value = ""; $("montantRecuInput").value = "";
+    genererNouveauNumeroTicket();
+    await chargerProduitsDisponiblesVentes();
+    afficherPanierVentes();
+  } catch (err) {
+    erreurEl.textContent = "Erreur lors de l'encaissement : " + (err.message ?? "réessayez.");
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Encaisser la vente";
+  }
+}
+$("btnNouvelleVente").addEventListener("click", () => fermerModale("modalConfirmationVente"));
+
+$("btnVoirRecu")?.addEventListener("click", afficherRecuVente);
+$("btnFermerRecu")?.addEventListener("click", () => fermerModale("modalRecu"));
+
+function afficherRecuVente() {
+  const v = state.derniereVente;
+  if (!v) return;
+  const e = state.entreprise;
+  const LIBELLES_MODE_RECU = { espece: "Espèces", mobile_money: "Mobile Money", credit: "Crédit" };
+
+  const logoHtml = e?.logo_url ? `<img src="${e.logo_url}" alt="" class="w-14 h-14 rounded-sm object-cover mx-auto mb-2" />` : "";
+  const lignesHtml = v.lignes.map(l => `
+    <div class="flex justify-between py-1 border-b border-[var(--trait)]">
+      <span>${echapper(l.nom)} <span class="text-[var(--muet)]">x${formaterQte(l.quantite)}</span></span>
+      <span class="mono">${formaterFCFA(l.quantite * l.prixVente)}</span>
+    </div>`).join("");
+
+  $("contenuRecu").innerHTML = `
+    <div class="text-center mb-4">
+      ${logoHtml}
+      <p class="font-semibold">${echapper(e?.nom ?? "Entreprise")}</p>
+      ${e?.adresse ? `<p class="text-xs text-[var(--muet)]">${echapper(e.adresse)}</p>` : ""}
+      ${e?.telephone ? `<p class="text-xs text-[var(--muet)]">Tél : ${echapper(e.telephone)}</p>` : ""}
+      ${e?.numero_contribuable ? `<p class="text-xs text-[var(--muet)]">N° contribuable : ${echapper(e.numero_contribuable)}</p>` : ""}
+    </div>
+    <div class="flex justify-between text-xs text-[var(--muet)] mb-3">
+      <span>${v.numero ?? ""}</span>
+      <span>${v.date.toLocaleString("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+    </div>
+    ${v.client ? `<p class="text-xs text-[var(--muet)] mb-2">Client : ${echapper(v.client.nom)}${v.client.telephone ? " · " + echapper(v.client.telephone) : ""}</p>` : ""}
+    <div class="mb-3">${lignesHtml}</div>
+    <div class="text-sm space-y-1">
+      <div class="flex justify-between text-[var(--muet)]"><span>Sous-total</span><span class="mono">${formaterFCFA(v.sousTotal)}</span></div>
+      ${v.remise > 0 ? `<div class="flex justify-between text-[var(--muet)]"><span>Remise</span><span class="mono">- ${formaterFCFA(v.remise)}</span></div>` : ""}
+      <div class="flex justify-between font-semibold"><span>Total</span><span class="mono">${formaterFCFA(v.total)}</span></div>
+      <div class="flex justify-between text-[var(--muet)]"><span>Réglé (${LIBELLES_MODE_RECU[v.mode]})</span><span class="mono">${formaterFCFA(v.montantPaye)}</span></div>
+      ${v.solde > 0 ? `<div class="flex justify-between text-[var(--rouge-alerte)]"><span>Solde à crédit</span><span class="mono">${formaterFCFA(v.solde)}</span></div>` : ""}
+    </div>
+    <p class="text-center text-xs text-[var(--muet)] mt-4">Merci de votre confiance.</p>
+  `;
+
+  // Partage WhatsApp — uniquement possible si le client a un numéro de
+  // téléphone enregistré (aucune API d'envoi n'est nécessaire : on ouvre
+  // simplement WhatsApp avec le message pré-rempli, l'utilisateur envoie
+  // lui-même en un clic).
+  const boutonWhatsapp = $("btnPartagerWhatsapp");
+  const messagePasDeTelephone = $("pasDeTelephoneClient");
+  if (v.client?.telephone) {
+    const texte = `Reçu ${v.numero ?? ""} — ${e?.nom ?? ""}\n` +
+      v.lignes.map(l => `${l.nom} x${l.quantite} : ${formaterFCFA(l.quantite * l.prixVente)}`).join("\n") +
+      `\nTotal : ${formaterFCFA(v.total)}\nMerci de votre confiance.`;
+    const telephoneNettoye = v.client.telephone.replace(/[^0-9+]/g, "");
+    boutonWhatsapp.href = `https://wa.me/${telephoneNettoye}?text=${encodeURIComponent(texte)}`;
+    boutonWhatsapp.classList.remove("hidden");
+    messagePasDeTelephone.classList.add("hidden");
+  } else {
+    boutonWhatsapp.classList.add("hidden");
+    messagePasDeTelephone.classList.remove("hidden");
+  }
+
+  ouvrirModale("modalRecu");
+}
+
+
+// =====================================================================
+// MODULE : CRM & CRÉANCES
+// =====================================================================
+RENDUS.crm = () => `
+  <header class="flex flex-wrap items-start justify-between gap-4 mb-6">
+    <div>
+      <h1 class="display text-xl font-semibold">Clients & Créances</h1>
+      <p class="text-sm text-[var(--muet)]">Fichier client et livre de compte</p>
+    </div>
+    <button id="btnOuvrirClient" class="bg-[var(--graphite)] hover:bg-[var(--graphite-2)] text-white text-sm font-medium rounded-sm px-4 py-2">+ Nouveau client</button>
+  </header>
+  <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">Clients enregistrés</p><p class="chiffre text-2xl font-semibold" id="statNombreClients">—</p></div>
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">Clients avec créance</p><p class="chiffre text-2xl font-semibold" id="statClientsCreance">—</p></div>
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">Total des créances</p><p class="chiffre text-2xl font-semibold text-[var(--rouge-alerte)]" id="statTotalCreances">—</p></div>
+  </section>
+  <div class="flex flex-wrap gap-3 mb-4">
+    <input id="filtreClient" type="text" placeholder="Rechercher un client (nom, téléphone, quartier)..." class="flex-1 min-w-[220px] border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+    <label class="flex items-center gap-2 text-sm border border-[var(--trait)] rounded-sm px-3 py-2"><input id="filtreAvecCreance" type="checkbox" class="rounded-sm" /> Avec créance uniquement</label>
+  </div>
+  <div class="plaque rounded-sm overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-[var(--fond)] border-b border-[var(--trait)] text-left text-xs uppercase tracking-wide text-[var(--muet)]">
+        <tr><th class="px-4 py-3">Client</th><th class="px-4 py-3">Téléphone</th><th class="px-4 py-3">Quartier</th><th class="px-4 py-3">Type</th><th class="px-4 py-3 text-right">Solde créance</th><th class="px-4 py-3"></th></tr>
+      </thead>
+      <tbody id="corpsTableauClients" class="divide-y divide-[var(--trait)]"></tbody>
+    </table>
+    <p id="messageVideClients" class="text-sm text-[var(--muet)] text-center py-10 hidden">Aucun client trouvé.</p>
+  </div>
+`;
+
+let clientFicheOuverteId = null;
+
+INITS.crm = async () => {
+  await chargerClientsCrm();
+  $("filtreClient").addEventListener("input", appliquerFiltresClientsCrm);
+  $("filtreAvecCreance").addEventListener("change", appliquerFiltresClientsCrm);
+  $("btnOuvrirClient").addEventListener("click", () => ouvrirModaleClientCrm(null));
+};
+
+async function chargerClientsCrm() {
+  const { data, error } = await supabaseClient.from("clients").select("*").order("nom");
+  if (error) { console.error(error); return; }
+  state.clients = data ?? [];
+  const avecCreance = state.clients.filter(c => c.solde_creance > 0);
+  $("statNombreClients").textContent = state.clients.length;
+  $("statClientsCreance").textContent = avecCreance.length;
+  $("statTotalCreances").textContent = formaterFCFA(avecCreance.reduce((s, c) => s + c.solde_creance, 0));
+  appliquerFiltresClientsCrm();
+}
+
+function appliquerFiltresClientsCrm() {
+  const recherche = $("filtreClient").value.trim().toLowerCase();
+  const avecCreanceUniquement = $("filtreAvecCreance").checked;
+  const filtres = state.clients.filter(c => {
+    if (avecCreanceUniquement && !(c.solde_creance > 0)) return false;
+    if (!recherche) return true;
+    return `${c.nom} ${c.telephone ?? ""} ${c.adresse ?? ""}`.toLowerCase().includes(recherche);
+  });
+  afficherTableauClientsCrm(filtres);
+}
+
+function afficherTableauClientsCrm(clients) {
+  const corps = $("corpsTableauClients");
+  const messageVide = $("messageVideClients");
+  if (clients.length === 0) { corps.innerHTML = ""; messageVide.classList.remove("hidden"); return; }
+  messageVide.classList.add("hidden");
+  corps.innerHTML = clients.map(c => {
+    const aCreance = c.solde_creance > 0;
+    return `
+      <tr class="hover:bg-[var(--fond)] cursor-pointer" onclick="ouvrirFicheClientCrm('${c.id}')">
+        <td class="px-4 py-3 font-medium">${echapper(c.nom)}</td>
+        <td class="px-4 py-3 text-[var(--muet)]">${echapper(c.telephone ?? "—")}</td>
+        <td class="px-4 py-3 text-[var(--muet)]">${echapper(c.adresse ?? "—")}</td>
+        <td class="px-4 py-3 text-[var(--muet)]">${echapper(c.type_client ?? "—")}</td>
+        <td class="px-4 py-3 text-right mono ${aCreance ? "text-[var(--rouge-alerte)] font-medium" : ""}">${formaterFCFA(c.solde_creance)}</td>
+        <td class="px-4 py-3 text-right" onclick="event.stopPropagation()"><button class="text-xs text-[var(--ocre)] hover:underline" onclick="ouvrirModaleClientCrm('${c.id}')">Modifier</button></td>
+      </tr>`;
+  }).join("");
+}
+
+function ouvrirModaleClientCrm(clientId) {
+  $("formClient").reset();
+  $("erreurClient").classList.add("hidden");
+  const client = clientId ? state.clients.find(c => c.id === clientId) : null;
+  $("titreModalClient").textContent = client ? "Modifier le client" : "Nouveau client";
+  $("clientId").value = client?.id ?? "";
+  $("clientNom").value = client?.nom ?? "";
+  $("clientTelephone").value = client?.telephone ?? "";
+  $("clientQuartier").value = client?.adresse ?? "";
+  $("clientType").value = client?.type_client ?? "";
+  $("clientPlafond").value = client?.plafond_credit ?? 0;
+  $("clientEmail").value = client?.email ?? "";
+  ouvrirModale("modalClient");
+}
+$("btnFermerClient").addEventListener("click", () => fermerModale("modalClient"));
+$("btnAnnulerClient").addEventListener("click", () => fermerModale("modalClient"));
+
+$("formClient").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreurEl = $("erreurClient");
+  erreurEl.classList.add("hidden");
+  const id = $("clientId").value || null;
+  const donnees = {
+    entreprise_id: state.profil.entreprise_id,
+    nom: $("clientNom").value.trim(),
+    telephone: $("clientTelephone").value.trim() || null,
+    adresse: $("clientQuartier").value.trim() || null,
+    type_client: $("clientType").value.trim() || null,
+    plafond_credit: parseFloat($("clientPlafond").value) || 0,
+    email: $("clientEmail").value.trim() || null,
+  };
+  const bouton = $("btnEnregistrerClient");
+  bouton.disabled = true; bouton.textContent = "Enregistrement...";
+  try {
+    if (id) { const { error } = await supabaseClient.from("clients").update(donnees).eq("id", id); if (error) throw error; }
+    else { const { error } = await supabaseClient.from("clients").insert(donnees); if (error) throw error; }
+    fermerModale("modalClient");
+    await chargerClientsCrm();
+  } catch (err) {
+    erreurEl.textContent = err.message?.includes("type_client")
+      ? "La colonne \"type_client\" est manquante — exécutez le script SQL complet."
+      : "Erreur : " + (err.message ?? "réessayez.");
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Enregistrer";
+  }
+});
+
+async function ouvrirFicheClientCrm(clientId) {
+  const client = state.clients.find(c => c.id === clientId);
+  if (!client) return;
+  clientFicheOuverteId = clientId;
+  $("titreFicheClient").textContent = client.nom;
+  $("sousTitreFicheClient").textContent = [client.telephone, client.adresse, client.type_client].filter(Boolean).join(" · ") || "—";
+  $("soldeFicheClient").textContent = formaterFCFA(client.solde_creance);
+  $("soldeFicheClient").className = "chiffre text-2xl font-semibold " + (client.solde_creance > 0 ? "text-[var(--rouge-alerte)]" : "");
+  $("versementClientId").value = client.id;
+  $("formVersement").classList.add("hidden"); $("formVersement").reset();
+  $("erreurVersement").classList.add("hidden");
+  $("listeAchatsClient").innerHTML = `<p class="text-[var(--muet)]">Chargement...</p>`;
+  $("listeVersementsClient").innerHTML = `<p class="text-[var(--muet)]">Chargement...</p>`;
+  ouvrirModale("modalFicheClient");
+  await Promise.all([chargerAchatsClientCrm(clientId), chargerVersementsClientCrm(clientId)]);
+}
+$("btnFermerFiche").addEventListener("click", () => fermerModale("modalFicheClient"));
+
+const LIBELLES_STATUT_PAIEMENT = { paye: "Payé", partiel: "Partiel", impaye: "Impayé" };
+const LIBELLES_MODE_CRM = { espece: "Espèces", mobile_money: "Mobile Money", credit: "Crédit", mixte: "Mixte" };
+
+async function chargerAchatsClientCrm(clientId) {
+  const { data, error } = await supabaseClient.from("ventes").select("*").eq("client_id", clientId).order("created_at", { ascending: false }).limit(30);
+  const conteneur = $("listeAchatsClient");
+  if (error) { conteneur.innerHTML = `<p class="text-[var(--rouge-alerte)]">Erreur de chargement.</p>`; return; }
+  if (!data || data.length === 0) { conteneur.innerHTML = `<p class="text-[var(--muet)]">Aucun achat enregistré pour ce client.</p>`; return; }
+  conteneur.innerHTML = data.map(v => {
+    const date = new Date(v.created_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+    const classeStatut = v.statut_paiement === "paye" ? "badge-stock-ok" : "badge-stock-bas";
+    return `<div class="flex items-center justify-between border-b border-[var(--trait)] py-2">
+      <p class="text-[var(--muet)] text-xs">${date} · ${LIBELLES_MODE_CRM[v.mode_paiement] ?? v.mode_paiement}</p>
+      <div class="flex items-center gap-2"><span class="mono">${formaterFCFA(v.montant_total)}</span><span class="text-xs px-2 py-0.5 rounded-full ${classeStatut}">${LIBELLES_STATUT_PAIEMENT[v.statut_paiement] ?? v.statut_paiement}</span></div>
+    </div>`;
+  }).join("");
+}
+
+async function chargerVersementsClientCrm(clientId) {
+  const { data, error } = await supabaseClient.from("paiements").select("*").eq("client_id", clientId).order("date_paiement", { ascending: false }).limit(30);
+  const conteneur = $("listeVersementsClient");
+  if (error) { conteneur.innerHTML = `<p class="text-[var(--rouge-alerte)]">Erreur de chargement.</p>`; return; }
+  if (!data || data.length === 0) { conteneur.innerHTML = `<p class="text-[var(--muet)]">Aucun versement enregistré pour ce client.</p>`; return; }
+  conteneur.innerHTML = data.map(p => {
+    const date = new Date(p.date_paiement).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+    return `<div class="flex items-center justify-between border-b border-[var(--trait)] py-2">
+      <p class="text-[var(--muet)] text-xs">${date} · ${LIBELLES_MODE_CRM[p.mode_paiement] ?? p.mode_paiement}</p>
+      <span class="mono text-[var(--vert-atelier)]">+ ${formaterFCFA(p.montant)}</span>
+    </div>`;
+  }).join("");
+}
+
+$("btnOuvrirVersement").addEventListener("click", () => {
+  const form = $("formVersement");
+  form.classList.toggle("hidden");
+  if (!form.classList.contains("hidden")) $("versementMontant").focus();
+});
+$("btnAnnulerVersement").addEventListener("click", () => $("formVersement").classList.add("hidden"));
+
+$("formVersement").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreurEl = $("erreurVersement");
+  erreurEl.classList.add("hidden");
+  const clientId = $("versementClientId").value;
+  const montant = parseFloat($("versementMontant").value);
+  const mode = $("versementMode").value;
+  if (!montant || montant <= 0) { erreurEl.textContent = "Merci de saisir un montant valide."; erreurEl.classList.remove("hidden"); return; }
+  const bouton = e.target.querySelector('button[type="submit"]');
+  bouton.disabled = true; bouton.textContent = "Enregistrement...";
+  try {
+    const { error } = await supabaseClient.from("paiements").insert({
+      entreprise_id: state.profil.entreprise_id, client_id: clientId, vente_id: null,
+      montant, mode_paiement: mode, enregistre_par: state.profil.id,
+    });
+    if (error) throw error;
+    await chargerClientsCrm();
+    await ouvrirFicheClientCrm(clientId);
+  } catch (err) {
+    erreurEl.textContent = "Erreur : " + (err.message ?? "réessayez.");
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Confirmer le versement";
+  }
+});
+
+// =====================================================================
+// MODULE : UTILISATEURS (admin)
+// =====================================================================
+RENDUS.utilisateurs = () => `
+  <header class="flex flex-wrap items-start justify-between gap-4 mb-6">
+    <div>
+      <h1 class="display text-xl font-semibold">Utilisateurs</h1>
+      <p class="text-sm text-[var(--muet)]">Comptes employés de votre entreprise</p>
+    </div>
+    <button id="btnAideUtilisateur" class="bg-[var(--graphite)] hover:bg-[var(--graphite-2)] text-white text-sm font-medium rounded-sm px-4 py-2">+ Ajouter un employé</button>
+  </header>
+  <div class="plaque rounded-sm overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-[var(--fond)] border-b border-[var(--trait)] text-left text-xs uppercase tracking-wide text-[var(--muet)]">
+        <tr><th class="px-4 py-3">Nom</th><th class="px-4 py-3">E-mail</th><th class="px-4 py-3">Téléphone</th><th class="px-4 py-3">Rôle</th><th class="px-4 py-3">Statut</th><th class="px-4 py-3"></th></tr>
+      </thead>
+      <tbody id="corpsTableauUtilisateurs" class="divide-y divide-[var(--trait)]"></tbody>
+    </table>
+  </div>
+  <p class="text-xs text-[var(--muet)] mt-4">La désactivation d'un compte bloque sa connexion sans supprimer son historique (ventes, productions...).</p>
+`;
+
+INITS.utilisateurs = async () => {
+  await chargerUtilisateursListe();
+  $("btnAideUtilisateur").addEventListener("click", () => {
+    $("aideEntrepriseId").textContent = state.profil.entreprise_id;
+    ouvrirModale("modalAideUtilisateur");
+  });
+};
+
+const LIBELLES_ROLE_UTIL = { admin: "Administrateur", magasinier: "Magasinier", chef_production: "Chef de production", vendeur: "Vendeur" };
+
+async function chargerUtilisateursListe() {
+  const { data, error } = await supabaseClient.from("profils_utilisateurs").select("*").order("created_at");
+  if (error) { console.error(error); return; }
+  const corps = $("corpsTableauUtilisateurs");
+  corps.innerHTML = (data ?? []).map(u => `
+    <tr class="hover:bg-[var(--fond)]">
+      <td class="px-4 py-3 font-medium">${echapper(u.nom_complet)}${u.id === state.profil.id ? '<span class="text-xs text-[var(--muet)]"> (vous)</span>' : ""}</td>
+      <td class="px-4 py-3 text-[var(--muet)]">${echapper(u.email ?? "—")}</td>
+      <td class="px-4 py-3 text-[var(--muet)]">${echapper(u.telephone ?? "—")}</td>
+      <td class="px-4 py-3">${LIBELLES_ROLE_UTIL[u.role] ?? u.role}</td>
+      <td class="px-4 py-3"><span class="text-xs px-2 py-1 rounded-full ${u.actif ? "badge-stock-ok" : "badge-stock-bas"}">${u.actif ? "Actif" : "Désactivé"}</span></td>
+      <td class="px-4 py-3 text-right">${u.id === state.profil.id ? "" : `
+        <button class="text-xs text-[var(--ocre)] hover:underline mr-3" onclick="ouvrirModaleModifierUtilisateur('${u.id}')">Modifier</button>
+        <button class="text-xs text-[var(--ocre)] hover:underline" onclick="basculerActivationUtilisateur('${u.id}', ${!u.actif})">${u.actif ? "Désactiver" : "Réactiver"}</button>
+      `}</td>
+    </tr>`).join("");
+  state.utilisateurs = data ?? [];
+}
+
+function ouvrirModaleModifierUtilisateur(utilisateurId) {
+  const u = state.utilisateurs.find(x => x.id === utilisateurId);
+  if (!u) return;
+  $("modifUtilisateurId").value = u.id;
+  $("modifUtilisateurNom").value = u.nom_complet ?? "";
+  $("modifUtilisateurTelephone").value = u.telephone ?? "";
+  $("modifUtilisateurRole").value = u.role;
+  $("erreurModifUtilisateur").classList.add("hidden");
+  ouvrirModale("modalModifierUtilisateur");
+}
+$("btnFermerModifUtilisateur")?.addEventListener("click", () => fermerModale("modalModifierUtilisateur"));
+$("btnAnnulerModifUtilisateur")?.addEventListener("click", () => fermerModale("modalModifierUtilisateur"));
+$("formModifierUtilisateur")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreurEl = $("erreurModifUtilisateur");
+  erreurEl.classList.add("hidden");
+  const id = $("modifUtilisateurId").value;
+  const bouton = e.target.querySelector('button[type="submit"]');
+  bouton.disabled = true; bouton.textContent = "Enregistrement...";
+  try {
+    const { error } = await supabaseClient.from("profils_utilisateurs").update({
+      nom_complet: $("modifUtilisateurNom").value.trim(),
+      telephone: $("modifUtilisateurTelephone").value.trim() || null,
+      role: $("modifUtilisateurRole").value,
+    }).eq("id", id);
+    if (error) throw error;
+    fermerModale("modalModifierUtilisateur");
+    await chargerUtilisateursListe();
+  } catch (err) {
+    erreurEl.textContent = "Erreur : " + (err.message ?? "réessayez.");
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Enregistrer";
+  }
+});
+
+async function basculerActivationUtilisateur(utilisateurId, nouvelEtat) {
+  if (!confirm(`Confirmer : ${nouvelEtat ? "réactiver" : "désactiver"} ce compte ?`)) return;
+  const { error } = await supabaseClient.from("profils_utilisateurs").update({ actif: nouvelEtat }).eq("id", utilisateurId);
+  if (error) { alert("Erreur : " + error.message); return; }
+  await chargerUtilisateursListe();
+}
+$("btnFermerAideUtilisateur").addEventListener("click", () => fermerModale("modalAideUtilisateur"));
+
+// =====================================================================
+// MODULE : TABLEAU DE BORD (admin)
+// =====================================================================
+RENDUS.tableau_de_bord = () => `
+  <header class="mb-8">
+    <h1 class="display text-xl font-semibold">Tableau de bord financier</h1>
+    <p class="text-sm text-[var(--muet)]" id="dateAujourdhui"></p>
+  </header>
+  <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">CA — aujourd'hui</p><p class="chiffre text-2xl font-semibold" id="statCaJour">—</p></div>
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">CA — ce mois</p><p class="chiffre text-2xl font-semibold" id="statCaMois">—</p></div>
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">Encaissé — aujourd'hui</p><p class="chiffre text-2xl font-semibold text-[var(--vert-atelier)]" id="statEncaisseJour">—</p></div>
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">Encaissé — ce mois</p><p class="chiffre text-2xl font-semibold text-[var(--vert-atelier)]" id="statEncaisseMois">—</p></div>
+  </section>
+  <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">Valeur du stock (prix d'achat)</p><p class="chiffre text-2xl font-semibold" id="statValeurStock">—</p></div>
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">Articles en stock bas</p><p class="chiffre text-2xl font-semibold" id="statArticlesAlerte">—</p></div>
+    <div class="plaque rounded-sm p-4"><p class="text-xs text-[var(--muet)] mb-1">Total des créances clients</p><p class="chiffre text-2xl font-semibold text-[var(--rouge-alerte)]" id="statCreances">—</p></div>
+  </section>
+  <section class="plaque rounded-sm p-6">
+    <h2 class="text-sm font-semibold mb-4">Ventes des 7 derniers jours</h2>
+    <div id="graphiqueVentes" class="flex items-end gap-3 h-40"></div>
+  </section>
+`;
+
+INITS.tableau_de_bord = async () => {
+  $("dateAujourdhui").textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const maintenant = new Date();
+  const debutJour = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+  const debutMois = new Date(maintenant.getFullYear(), maintenant.getMonth(), 1);
+  const ilYA7Jours = new Date(debutJour); ilYA7Jours.setDate(ilYA7Jours.getDate() - 6);
+
+  const [
+    { data: ventesJour }, { data: ventesMois }, { data: paiementsJour }, { data: paiementsMois },
+    { data: articlesAlerte }, { data: valeurStockRpc }, { data: clients }, { data: ventes7Jours },
+  ] = await Promise.all([
+    supabaseClient.from("ventes").select("montant_total, montant_paye").gte("created_at", debutJour.toISOString()),
+    supabaseClient.from("ventes").select("montant_total, montant_paye").gte("created_at", debutMois.toISOString()),
+    supabaseClient.from("paiements").select("montant").gte("date_paiement", debutJour.toISOString()),
+    supabaseClient.from("paiements").select("montant").gte("date_paiement", debutMois.toISOString()),
+    supabaseClient.from("articles").select("quantite_stock, seuil_alerte, actif").eq("actif", true),
+    supabaseClient.rpc("valeur_stock_entreprise"),
+    supabaseClient.from("clients").select("solde_creance"),
+    supabaseClient.from("ventes").select("montant_total, created_at").gte("created_at", ilYA7Jours.toISOString()),
+  ]);
+
+  const sommer = (lignes, champ) => (lignes ?? []).reduce((s, l) => s + Number(l[champ] ?? 0), 0);
+  $("statCaJour").textContent = formaterFCFA(sommer(ventesJour, "montant_total"));
+  $("statCaMois").textContent = formaterFCFA(sommer(ventesMois, "montant_total"));
+  $("statEncaisseJour").textContent = formaterFCFA(sommer(ventesJour, "montant_paye") + sommer(paiementsJour, "montant"));
+  $("statEncaisseMois").textContent = formaterFCFA(sommer(ventesMois, "montant_paye") + sommer(paiementsMois, "montant"));
+  $("statValeurStock").textContent = formaterFCFA(valeurStockRpc);
+  $("statArticlesAlerte").textContent = (articlesAlerte ?? []).filter(a => a.quantite_stock <= a.seuil_alerte).length;
+  $("statCreances").textContent = formaterFCFA(sommer(clients, "solde_creance"));
+
+  const jours = [];
+  for (let i = 6; i >= 0; i--) { const j = new Date(debutJour); j.setDate(j.getDate() - i); jours.push(j); }
+  const totauxParJour = jours.map(jour => {
+    const finJour = new Date(jour); finJour.setDate(finJour.getDate() + 1);
+    const total = (ventes7Jours ?? []).filter(v => { const d = new Date(v.created_at); return d >= jour && d < finJour; }).reduce((s, v) => s + Number(v.montant_total ?? 0), 0);
+    return { jour, total };
+  });
+  const maximum = Math.max(...totauxParJour.map(j => j.total), 1);
+  $("graphiqueVentes").innerHTML = totauxParJour.map(({ jour, total }) => `
+    <div class="barre-graphique">
+      <p class="text-xs mono text-[var(--muet)]">${total > 0 ? (total >= 1000 ? Math.round(total/1000)+"k" : Math.round(total)) : ""}</p>
+      <div class="tige" style="height: ${Math.max(4, (total / maximum) * 100)}%"></div>
+      <p class="text-xs text-[var(--muet)]">${jour.toLocaleDateString("fr-FR", { weekday: "short" })}</p>
+    </div>`).join("");
+};
+
+// =====================================================================
+// NOTIFICATIONS (la "cloche") — chargement à la demande uniquement,
+// aucune requête en arrière-plan, aucun intervalle.
+// =====================================================================
+const LIBELLES_TYPE_NOTIF = {
+  stock_bas: { icone: "⚠️", classe: "badge-stock-bas" },
+  production_lancee: { icone: "🏭", classe: "badge-stock-ok" },
+  vente_credit: { icone: "💳", classe: "badge-stock-bas" },
+  note_service: { icone: "📌", classe: "badge-stock-ok" },
+};
+
+async function rafraichirCompteurNotifications() {
+  const { data, error } = await supabaseClient.rpc("notifications_non_lues_count");
+  if (error) { console.error(error); return; }
+  const n = data ?? 0;
+  [$("badgeClocheMobile"), $("badgeClocheDesktop")].forEach(badge => {
+    if (!badge) return;
+    badge.textContent = n > 9 ? "9+" : String(n);
+    badge.classList.toggle("hidden", n === 0);
+  });
+}
+
+async function ouvrirPanneauNotifications() {
+  ouvrirModale("modalNotifications");
+  await chargerListeNotifications();
+}
+
+async function chargerListeNotifications() {
+  const conteneur = $("listeNotifications");
+  conteneur.innerHTML = `<p class="text-sm text-[var(--muet)] text-center py-6">Chargement...</p>`;
+  const { data, error } = await supabaseClient.rpc("lister_notifications");
+  if (error) { conteneur.innerHTML = `<p class="text-sm text-[var(--rouge-alerte)]">Erreur de chargement.</p>`; return; }
+  if (!data || data.length === 0) {
+    conteneur.innerHTML = `<p class="text-sm text-[var(--muet)] text-center py-6">Aucune notification pour l'instant.</p>`;
+    return;
+  }
+  conteneur.innerHTML = data.map(n => {
+    const style = LIBELLES_TYPE_NOTIF[n.type] ?? { icone: "🔔", classe: "badge-stock-bas" };
+    const date = new Date(n.created_at).toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+    return `
+      <button type="button" onclick="marquerNotificationLue('${n.id}', this)"
+        class="w-full text-left plaque rounded-sm p-3 ${n.lu ? "opacity-60" : ""}">
+        <div class="flex items-start gap-2">
+          <span class="text-base leading-none">${style.icone}</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-sm font-medium truncate">${echapper(n.titre)}</p>
+              ${!n.lu ? '<span class="w-2 h-2 rounded-full bg-[var(--ocre)] shrink-0"></span>' : ""}
+            </div>
+            ${n.message ? `<p class="text-xs text-[var(--muet)] mt-0.5">${echapper(n.message)}</p>` : ""}
+            <p class="text-[10px] text-[var(--muet)] mt-1">${date}${n.expediteur_nom ? " · " + echapper(n.expediteur_nom) : ""}</p>
+          </div>
+        </div>
+      </button>`;
+  }).join("");
+}
+
+async function marquerNotificationLue(id, boutonEl) {
+  boutonEl.classList.add("opacity-60");
+  const { error } = await supabaseClient.rpc("marquer_notification_lue", { p_notification_id: id });
+  if (!error) rafraichirCompteurNotifications();
+}
+
+$("btnClocheMobile")?.addEventListener("click", ouvrirPanneauNotifications);
+$("btnClocheDesktop")?.addEventListener("click", ouvrirPanneauNotifications);
+$("btnFermerNotifications")?.addEventListener("click", () => fermerModale("modalNotifications"));
+
+$("btnToutMarquerLu")?.addEventListener("click", async () => {
+  const { error } = await supabaseClient.rpc("marquer_toutes_notifications_lues");
+  if (!error) { await chargerListeNotifications(); await rafraichirCompteurNotifications(); }
+});
+
+$("btnOuvrirComposerNote")?.addEventListener("click", () => {
+  $("formComposerNote").classList.toggle("hidden");
+});
+$("btnAnnulerNote")?.addEventListener("click", () => {
+  $("formComposerNote").classList.add("hidden");
+  $("formComposerNote").reset();
+});
+$("formComposerNote")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const bouton = e.target.querySelector('button[type="submit"]');
+  bouton.disabled = true; bouton.textContent = "Envoi...";
+  try {
+    const { error } = await supabaseClient.from("notifications").insert({
+      entreprise_id: state.profil.entreprise_id,
+      expediteur_id: state.profil.id,
+      destinataire_role: $("noteDestinataireRole").value || null,
+      type: "note_service",
+      titre: $("noteTitre").value.trim(),
+      message: $("noteMessage").value.trim() || null,
+    });
+    if (error) throw error;
+    $("formComposerNote").reset();
+    $("formComposerNote").classList.add("hidden");
+    await chargerListeNotifications();
+  } catch (err) {
+    alert("Erreur : " + err.message);
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Envoyer";
+  }
+});
+
+// =====================================================================
+// PARAMÈTRES DE L'ENTREPRISE (admin) — coordonnées + logo, utilisés
+// dynamiquement sur les reçus de vente (aucune donnée figée).
+// =====================================================================
+RENDUS.parametres = () => `
+  <header class="mb-6">
+    <h1 class="display text-xl font-semibold">Paramètres de l'entreprise</h1>
+    <p class="text-sm text-[var(--muet)]">Ces informations apparaissent sur les reçus de vente</p>
+  </header>
+  <section class="plaque rounded-sm p-6 max-w-lg">
+    <form id="formParametres" class="space-y-4">
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Logo</label>
+        <div class="flex items-center gap-4">
+          <img id="apercuLogo" src="" alt="" class="w-16 h-16 rounded-sm border border-[var(--trait)] object-cover hidden" />
+          <div id="espaceLogoVide" class="w-16 h-16 rounded-sm border border-dashed border-[var(--trait)] flex items-center justify-center text-[var(--muet)] text-xs text-center">Aucun logo</div>
+          <div>
+            <input id="fichierLogo" type="file" accept="image/*" class="text-xs" />
+            <p class="text-xs text-[var(--muet)] mt-1">PNG ou JPG, moins de 2 Mo.</p>
+          </div>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Nom de l'entreprise *</label>
+        <input id="paramNom" type="text" required class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Secteur d'activité</label>
+        <input id="paramSecteur" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Téléphone</label>
+          <input id="paramTelephone" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[var(--muet)] mb-1">Numéro contribuable</label>
+          <input id="paramContribuable" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-[var(--muet)] mb-1">Adresse</label>
+        <input id="paramAdresse" type="text" class="w-full border border-[var(--trait)] rounded-sm px-3 py-2 text-sm outline-none focus:border-[var(--ocre)]" />
+      </div>
+      <p id="erreurParametres" class="text-sm text-[var(--rouge-alerte)] hidden"></p>
+      <p id="succesParametres" class="text-sm text-[var(--vert-atelier)] hidden"></p>
+      <button type="submit" id="btnEnregistrerParametres" class="bg-[var(--graphite)] hover:bg-[var(--graphite-2)] text-white text-sm font-medium rounded-sm px-5 py-2.5">Enregistrer</button>
+    </form>
+  </section>
+`;
+
+INITS.parametres = async () => {
+  const { data, error } = await supabaseClient.from("entreprises").select("*").eq("id", state.profil.entreprise_id).single();
+  if (!error && data) {
+    $("paramNom").value = data.nom ?? "";
+    $("paramSecteur").value = data.secteur_activite ?? "";
+    $("paramTelephone").value = data.telephone ?? "";
+    $("paramAdresse").value = data.adresse ?? "";
+    $("paramContribuable").value = data.numero_contribuable ?? "";
+    if (data.logo_url) { $("apercuLogo").src = data.logo_url; $("apercuLogo").classList.remove("hidden"); $("espaceLogoVide").classList.add("hidden"); }
+  }
+  $("formParametres").addEventListener("submit", enregistrerParametresEntreprise);
+};
+
+async function enregistrerParametresEntreprise(e) {
+  e.preventDefault();
+  const erreurEl = $("erreurParametres");
+  const succesEl = $("succesParametres");
+  erreurEl.classList.add("hidden"); succesEl.classList.add("hidden");
+  const bouton = $("btnEnregistrerParametres");
+  bouton.disabled = true; bouton.textContent = "Enregistrement...";
+  try {
+    let logoUrl;
+    const fichier = $("fichierLogo").files[0];
+    if (fichier) {
+      if (fichier.size > 2 * 1024 * 1024) throw new Error("Le logo doit faire moins de 2 Mo.");
+      const chemin = `${state.profil.entreprise_id}/logo-${Date.now()}.${fichier.name.split(".").pop()}`;
+      const { error: erreurUpload } = await supabaseClient.storage.from("logos-entreprises").upload(chemin, fichier, { upsert: true });
+      if (erreurUpload) throw erreurUpload;
+      const { data: urlPublique } = supabaseClient.storage.from("logos-entreprises").getPublicUrl(chemin);
+      logoUrl = urlPublique.publicUrl;
+    }
+
+    const donnees = {
+      nom: $("paramNom").value.trim(),
+      secteur_activite: $("paramSecteur").value.trim() || null,
+      telephone: $("paramTelephone").value.trim() || null,
+      adresse: $("paramAdresse").value.trim() || null,
+      numero_contribuable: $("paramContribuable").value.trim() || null,
+    };
+    if (logoUrl) donnees.logo_url = logoUrl;
+
+    const { error } = await supabaseClient.from("entreprises").update(donnees).eq("id", state.profil.entreprise_id);
+    if (error) throw error;
+
+    $("nomEntreprise").textContent = donnees.nom;
+    if (state.entreprise) Object.assign(state.entreprise, donnees); // reçu de vente à jour sans reconnexion
+    if (logoUrl) {
+      // On rafraîchit l'aperçu tout de suite, sans attendre de recharger la page.
+      $("apercuLogo").src = logoUrl;
+      $("apercuLogo").classList.remove("hidden");
+      $("espaceLogoVide").classList.add("hidden");
+      if (state.entreprise) state.entreprise.logo_url = logoUrl;
+    }
+    succesEl.textContent = "Enregistré.";
+    succesEl.classList.remove("hidden");
+  } catch (err) {
+    erreurEl.textContent = "Erreur : " + err.message;
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Enregistrer";
+  }
+}
+
+// =====================================================================
+// SUPER-ADMIN — page séparée, jamais mélangée à l'application métier.
+// Accessible uniquement via .../index.html#superadmin, avec un compte
+// Supabase Auth normal dont l'identifiant a été ajouté à la table
+// super_admins (voir migration). Ne voit jamais les données métier des
+// entreprises (ventes, stocks...), uniquement la liste des sociétés et
+// leurs abonnements.
+// =====================================================================
+let saEntreprises = [];
+let saPageCourante = 0;
+const SA_PAR_PAGE = 10;
+
+async function demarrerSuperAdmin() {
+  $("ecranConnexion").classList.add("hidden");
+  $("ecranSuperAdmin").classList.remove("hidden");
+  await chargerListeEntreprisesSuperAdmin();
+  $("saRecherche").addEventListener("input", () => { saPageCourante = 0; afficherTableauSuperAdmin(); });
+  $("saFiltreStatut").addEventListener("change", () => { saPageCourante = 0; afficherTableauSuperAdmin(); });
+  $("saPagePrecedente").addEventListener("click", () => { saPageCourante--; afficherTableauSuperAdmin(); });
+  $("saPageSuivante").addEventListener("click", () => { saPageCourante++; afficherTableauSuperAdmin(); });
+  $("btnDeconnexionSuperAdmin").addEventListener("click", async () => {
+    await supabaseClient.auth.signOut();
+    window.location.hash = "";
+    window.location.reload();
+  });
+}
+
+async function chargerListeEntreprisesSuperAdmin() {
+  const { data, error } = await supabaseClient.rpc("lister_entreprises_super_admin");
+  if (error) { console.error(error); return; }
+  saEntreprises = data ?? [];
+  afficherTableauSuperAdmin();
+}
+
+const LIBELLES_STATUT_SA = {
+  actif: { texte: "Actif", classe: "badge-stock-ok" },
+  suspendu: { texte: "Suspendu", classe: "badge-stock-bas" },
+  impaye: { texte: "Impayé", classe: "badge-stock-bas" },
+};
+
+function afficherTableauSuperAdmin() {
+  const recherche = $("saRecherche").value.trim().toLowerCase();
+  const filtreStatut = $("saFiltreStatut").value;
+
+  const filtrees = saEntreprises.filter(e => {
+    if (filtreStatut && e.abonnement_statut !== filtreStatut) return false;
+    if (!recherche) return true;
+    return `${e.nom} ${e.telephone ?? ""}`.toLowerCase().includes(recherche);
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtrees.length / SA_PAR_PAGE));
+  saPageCourante = Math.min(saPageCourante, totalPages - 1);
+  const page = filtrees.slice(saPageCourante * SA_PAR_PAGE, (saPageCourante + 1) * SA_PAR_PAGE);
+
+  const corps = $("saCorpsTableau");
+  const messageVide = $("saMessageVide");
+  if (page.length === 0) { corps.innerHTML = ""; messageVide.classList.remove("hidden"); }
+  else {
+    messageVide.classList.add("hidden");
+    corps.innerHTML = page.map(e => {
+      const statut = LIBELLES_STATUT_SA[e.abonnement_statut] ?? LIBELLES_STATUT_SA.actif;
+      const expiration = e.date_expiration ? new Date(e.date_expiration).toLocaleDateString("fr-FR") : "—";
+      return `
+        <tr class="hover:bg-[var(--fond)]">
+          <td class="px-4 py-3 font-medium">${echapper(e.nom)}</td>
+          <td class="px-4 py-3 text-[var(--muet)]">${echapper(e.telephone ?? e.email ?? "—")}</td>
+          <td class="px-4 py-3 text-[var(--muet)]">${e.nombre_utilisateurs}</td>
+          <td class="px-4 py-3"><span class="text-xs px-2 py-1 rounded-full ${statut.classe}">${statut.texte}</span></td>
+          <td class="px-4 py-3 text-[var(--muet)]">${expiration}</td>
+          <td class="px-4 py-3 text-right"><button class="text-xs text-[var(--ocre)] hover:underline" onclick="ouvrirModaleAbonnement('${e.id}')">Gérer</button></td>
+        </tr>`;
+    }).join("");
+  }
+
+  $("saInfoPage").textContent = `Page ${saPageCourante + 1} / ${totalPages} (${filtrees.length} société(s))`;
+  $("saPagePrecedente").disabled = saPageCourante === 0;
+  $("saPageSuivante").disabled = saPageCourante >= totalPages - 1;
+}
+
+function ouvrirModaleAbonnement(entrepriseId) {
+  const e = saEntreprises.find(x => x.id === entrepriseId);
+  if (!e) return;
+  $("abonnementEntrepriseId").value = e.id;
+  $("abonnementNomEntreprise").textContent = e.nom;
+  $("abonnementStatut").value = e.abonnement_statut ?? "actif";
+  $("abonnementExpiration").value = e.date_expiration ?? "";
+  $("erreurAbonnement").classList.add("hidden");
+  ouvrirModale("modalAbonnement");
+}
+$("btnFermerAbonnement").addEventListener("click", () => fermerModale("modalAbonnement"));
+$("btnAnnulerAbonnement").addEventListener("click", () => fermerModale("modalAbonnement"));
+
+$("formAbonnement").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreurEl = $("erreurAbonnement");
+  erreurEl.classList.add("hidden");
+  const bouton = e.target.querySelector('button[type="submit"]');
+  bouton.disabled = true; bouton.textContent = "Enregistrement...";
+  try {
+    const { error } = await supabaseClient.rpc("definir_statut_abonnement", {
+      p_entreprise_id: $("abonnementEntrepriseId").value,
+      p_statut: $("abonnementStatut").value,
+      p_date_expiration: $("abonnementExpiration").value || null,
+    });
+    if (error) throw error;
+    fermerModale("modalAbonnement");
+    await chargerListeEntreprisesSuperAdmin();
+  } catch (err) {
+    erreurEl.textContent = "Erreur : " + err.message;
+    erreurEl.classList.remove("hidden");
+  } finally {
+    bouton.disabled = false; bouton.textContent = "Enregistrer";
+  }
+});
+</script>
+</body>
+</html>
